@@ -9,7 +9,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 
 import '../companion/companion_bridge.dart';
-import '../debug/agent_log.dart';
 import '../journal/app_settings.dart';
 import '../journal/body_weight_settings.dart';
 import '../journal/logged_day.dart';
@@ -406,20 +405,6 @@ class _SettingsPageState extends State<SettingsPage> {
     final from = _weightUnit;
     final raw = _bodyWeight.text;
     final typed = displayWeightToLbs(raw, from);
-    // #region agent log
-    agentDebugLog(
-      location: 'settings_page.dart:_setWeightUnit',
-      message: 'weight toggle before convert',
-      hypothesisId: 'H',
-      runId: 'post-fix',
-      data: {
-        'from': from.name,
-        'to': unit.name,
-        'hadTyped': raw.trim().isNotEmpty,
-        'parsedTyped': typed != null,
-      },
-    );
-    // #endregion
     if (typed != null) await _saveBodyWeight();
     if (!mounted) return;
     final stored = await widget.sync.journal.storedBodyWeightLbs();
@@ -434,18 +419,6 @@ class _SettingsPageState extends State<SettingsPage> {
       if (next != null) _bodyWeight.text = next;
     });
     await widget.sync.journal.setWeightUnit(unit);
-    // #region agent log
-    agentDebugLog(
-      location: 'settings_page.dart:_setWeightUnit',
-      message: 'weight toggle after convert',
-      hypothesisId: 'H',
-      runId: 'post-fix',
-      data: {
-        'converted': next != null,
-        'usedStored': typed == null && stored != null,
-      },
-    );
-    // #endregion
   }
 
   Future<void> _saveHeight() async {
