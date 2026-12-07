@@ -13,6 +13,7 @@ import '../theme.dart';
 import 'catalog_load_state.dart';
 import 'keyboard_dismiss.dart';
 import 'liftbig_sheet.dart';
+import 'motion.dart';
 import 'plan_schedule_sheet.dart';
 import 'plan_workout_row.dart';
 import 'build_plan_sheet.dart';
@@ -51,6 +52,7 @@ class _PlansPageState extends State<PlansPage> {
   var _step = 0;
   var _answers = const QuizAnswers();
   var _showQuiz = false;
+  var _quizCollapsed = false;
   var _appliedIntent = false;
 
   final _equipment = <String>{};
@@ -129,17 +131,35 @@ class _PlansPageState extends State<PlansPage> {
     super.dispose();
   }
 
-  Future<void> _logWorkout(CatalogWorkout workout, String? planName) async {
-    final today = todayKey();
-    final existing = await widget.journal.getDay(today);
+  Future<void> _addWorkoutToChosenDay(
+    CatalogWorkout workout,
+    String? planName,
+  ) async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: DateTime.now(),
+      firstDate: DateTime(2020),
+      lastDate: DateTime(2100),
+    );
+    if (picked == null || !mounted) return;
+    await _logWorkout(workout, planName, dateKey: toDateKey(picked));
+  }
+
+  Future<void> _logWorkout(
+    CatalogWorkout workout,
+    String? planName, {
+    String? dateKey,
+  }) async {
+    final dayKey = dateKey ?? todayKey();
+    final existing = await widget.journal.getDay(dayKey);
     if (!mounted) return;
     if (existing != null && existing.exercises.isNotEmpty) {
       final replace = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
-          title: const Text('Add to today?'),
-          content: const Text(
-            'Today already has lifts. This adds the workout onto that day.',
+          title: Text('Add to ${formatDisplayDate(dayKey)}?'),
+          content: Text(
+            '${formatDisplayDate(dayKey)} already has lifts. This adds the workout onto that day.',
           ),
           actions: [
             TextButton(
@@ -156,44 +176,52 @@ class _PlansPageState extends State<PlansPage> {
       if (replace != true || !mounted) return;
     }
     await widget.journal.updateDayHeader(
-      today,
+      dayKey,
       workoutName: workout.name,
       setWorkoutName: true,
       planName: planName,
       setPlanName: planName != null && planName.isNotEmpty,
     );
     final prescribeWarmup = await widget.journal.prescribeWarmupEnabled();
+    final groupIds = freshSupersetIds(workout.lifts);
     for (final lift in workout.lifts) {
-      final prescribed = prescriptionFromCatalogSets([
-        for (final set in lift.sets) (reps: set.reps, weight: set.weight),
-      ]);
+      final logged = loggedPlanFromLift(lift);
+      final hold = lift.holdSeconds;
+      final duration = hold != null && hold > 0 ? '$hold' : null;
       await widget.journal.addExercise(
-        dateKey: today,
+        dateKey: dayKey,
         name: lift.name,
+        notes: lift.notes,
         libraryId: lift.libraryId,
         isCardio: lift.isCardio,
         isCore: lift.isCore,
         isCircuit: lift.isCircuit,
         prescribeWarmup: prescribeWarmup,
-          targetReps: prescribed.targetReps,
-          targetWeight: prescribed.targetWeight,
-          supersetGroupId: lift.supersetGroupId,
-          supersetLabel: lift.supersetLabel,
-          supersetOrder: lift.supersetOrder,
-          targetRestSeconds: lift.targetRestSeconds,
-          sets: [
-          for (var i = 0; i < prescribed.sets.length; i++)
+        targetReps: duration == null ? logged.targetReps : null,
+        targetWeight: logged.targetWeight,
+        targetTimeSeconds: duration,
+        supersetGroupId: groupIds[lift.supersetGroupId],
+        supersetLabel: lift.supersetLabel,
+        supersetOrder: lift.supersetOrder,
+        targetRestSeconds: lift.targetRestSeconds,
+        sets: [
+          for (var i = 0; i < logged.sets.length; i++)
             JournalSet(
               id: '',
               sortOrder: i,
-              reps: prescribed.sets[i].reps,
-              weight: prescribed.sets[i].weight,
+              reps: logged.sets[i].reps,
+              weight: logged.sets[i].weight,
+              isDrop: logged.sets[i].isDrop,
+              durationSeconds: duration,
             ),
         ],
       );
     }
     if (!mounted) return;
-    showLiftBigNotice(context, '${workout.name} added to today.');
+    showLiftBigNotice(
+      context,
+      '${workout.name} added to ${formatDisplayDate(dayKey)}.',
+    );
   }
 
   Future<void> _schedulePlan(String planTitle, List<CatalogWorkout> workouts) async {
@@ -397,8 +425,11 @@ class _PlansPageState extends State<PlansPage> {
               step: _step,
               answers: _answers,
               showQuiz: _showQuiz,
+              quizCollapsed: _quizCollapsed,
+              onToggleQuizCollapsed: () => setState(() => _quizCollapsed = !_quizCollapsed),
               onStartQuiz: () => setState(() {
                 _showQuiz = true;
+                _quizCollapsed = false;
                 _step = 0;
                 _answers = const QuizAnswers();
               }),
@@ -413,7 +444,7 @@ class _PlansPageState extends State<PlansPage> {
                 setState(() {
                   _answers = answers;
                   if (done) {
-                    _step = 6;
+                    _step = quizStepCount;
                   } else {
                     _step += 1;
                   }
@@ -424,6 +455,7 @@ class _PlansPageState extends State<PlansPage> {
                 _answers = const QuizAnswers();
               }),
               onLogWorkout: _logWorkout,
+              onAddToDay: _addWorkoutToChosenDay,
               onSchedulePlan: _schedulePlan,
               onOpenShuffle: () => _openShuffleSheet(catalog),
               onBuildPlan: () => _openBuildPlanSheet(catalog),
@@ -448,11 +480,14 @@ class _PlansBody extends StatelessWidget {
     required this.step,
     required this.answers,
     required this.showQuiz,
+    required this.quizCollapsed,
+    required this.onToggleQuizCollapsed,
     required this.onStartQuiz,
     required this.onQuizBack,
     required this.onQuizChoose,
     required this.onQuizRestart,
     required this.onLogWorkout,
+    required this.onAddToDay,
     required this.onSchedulePlan,
     required this.onOpenShuffle,
     required this.onBuildPlan,
@@ -468,11 +503,14 @@ class _PlansBody extends StatelessWidget {
   final int step;
   final QuizAnswers answers;
   final bool showQuiz;
+  final bool quizCollapsed;
+  final VoidCallback onToggleQuizCollapsed;
   final VoidCallback onStartQuiz;
   final VoidCallback onQuizBack;
   final void Function(QuizAnswers answers, bool done) onQuizChoose;
   final VoidCallback onQuizRestart;
   final Future<void> Function(CatalogWorkout workout, String? planName) onLogWorkout;
+  final Future<void> Function(CatalogWorkout workout, String? planName) onAddToDay;
   final Future<void> Function(String planTitle, List<CatalogWorkout> workouts)
       onSchedulePlan;
   final VoidCallback onOpenShuffle;
@@ -554,7 +592,7 @@ class _PlansBody extends StatelessWidget {
           title: 'Premade Plans',
           catalog: catalog,
           plans: _premadePlans,
-          onLog: onLogWorkout,
+          onLog: onAddToDay,
           favoritePlanIds: favoritePlanIds,
           onFavoriteChanged: onFavoriteChanged,
         ),
@@ -562,7 +600,7 @@ class _PlansBody extends StatelessWidget {
           title: 'Community Plans',
           catalog: catalog,
           plans: const [],
-          onLog: onLogWorkout,
+          onLog: onAddToDay,
           favoritePlanIds: favoritePlanIds,
           onFavoriteChanged: onFavoriteChanged,
           header: Padding(
@@ -577,7 +615,7 @@ class _PlansBody extends StatelessWidget {
           title: 'Custom Plans',
           catalog: catalog,
           plans: customPlans,
-          onLog: onLogWorkout,
+          onLog: onAddToDay,
           favoritePlanIds: favoritePlanIds,
           onFavoriteChanged: onFavoriteChanged,
           onEditPlan: onEditCustomPlan,
@@ -595,17 +633,51 @@ class _PlansBody extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  'Not sure which plan to use? Get a recommendation.',
-                  style: TextStyle(
-                    color: context.liftBig.foreground,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    height: 1.25,
-                  ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Not sure which plan to use? Get a recommendation.',
+                        style: TextStyle(
+                          color: context.liftBig.foreground,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          height: 1.25,
+                        ),
+                      ),
+                    ),
+                    if (showQuiz)
+                      IconButton(
+                        tooltip: quizCollapsed ? 'Expand quiz' : 'Collapse quiz',
+                        onPressed: onToggleQuizCollapsed,
+                        icon: AnimatedRotation(
+                          turns: quizCollapsed ? 0 : 0.5,
+                          duration: LiftBigMotion.medium,
+                          curve: LiftBigMotion.standard,
+                          child: Icon(Icons.expand_more, color: context.liftBig.primary),
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 16),
-                if (!showQuiz)
+                if (showQuiz && quizCollapsed)
+                  OutlinedButton.icon(
+                    onPressed: onToggleQuizCollapsed,
+                    style: OutlinedButton.styleFrom(
+                      minimumSize: const Size.fromHeight(52),
+                      foregroundColor: context.liftBig.primary,
+                      side: BorderSide(color: context.liftBig.primary),
+                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+                    ),
+                    icon: const Icon(Icons.play_arrow_rounded),
+                    label: Text(
+                      step >= quizStepCount
+                          ? 'See your recommendations'
+                          : 'Step ${step + 1} of $quizStepCount · Resume',
+                    ),
+                  )
+                else if (!showQuiz)
                   FilledButton(
                     onPressed: onStartQuiz,
                     style: FilledButton.styleFrom(
@@ -625,11 +697,15 @@ class _PlansBody extends StatelessWidget {
                     onBack: onQuizBack,
                     onChoose: onQuizChoose,
                     onRestart: onQuizRestart,
-                    workoutsFor: (ids) => [
-                      for (final id in ids)
-                        if (catalog.workoutById(id) != null)
-                          catalog.workoutById(id)!,
-                    ],
+                    workoutsFor: (ids) => augmentForFocus(
+                      [
+                        for (final id in ids)
+                          if (catalog.workoutById(id) != null)
+                            catalog.workoutById(id)!,
+                      ],
+                      answers.focus,
+                      catalog.lifts,
+                    ),
                     onLog: onLogWorkout,
                     onSchedulePlan: onSchedulePlan,
                   ),
@@ -794,7 +870,7 @@ class _PlanTile extends StatelessWidget {
               key: ValueKey('${plan.workouts[i].id}:$i'),
               workout: plan.workouts[i],
               trailing: IconButton(
-                tooltip: 'Log This Workout Today',
+                tooltip: 'Add to a day',
                 onPressed: () => onLog(plan.workouts[i], plan.name),
                 icon: const Icon(Icons.add),
               ),
@@ -831,17 +907,27 @@ class _Quiz extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final results = step >= 6;
+    final results = step >= quizStepCount;
     final matches = results ? recommendPlans(catalog, answers) : const <PlanMatch>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            TextButton(onPressed: onBack, child: const Text('Back')),
+            OutlinedButton.icon(
+              onPressed: onBack,
+              style: OutlinedButton.styleFrom(
+                foregroundColor: context.liftBig.foreground,
+                side: BorderSide(color: context.liftBig.border, width: 1.5),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+              icon: const Icon(Icons.arrow_back, size: 18),
+              label: const Text('Back', style: TextStyle(fontWeight: FontWeight.w800)),
+            ),
             const Spacer(),
             Text(
-              results ? 'Your Recommendations' : 'Step ${step + 1} of 6',
+              results ? 'Your Recommendations' : 'Step ${step + 1} of $quizStepCount',
               style: TextStyle(
                 color: context.liftBig.muted,
                 fontSize: 16,
@@ -851,6 +937,22 @@ class _Quiz extends StatelessWidget {
           ],
         ),
         if (!results) ...[
+          const SizedBox(height: 4),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(4),
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(end: (step + 1) / quizStepCount),
+              duration: LiftBigMotion.medium,
+              curve: LiftBigMotion.standard,
+              builder: (context, value, _) => LinearProgressIndicator(
+                value: value,
+                minHeight: 6,
+                color: context.liftBig.primary,
+                backgroundColor: context.liftBig.cardInner,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
           Text(
             _titles[step],
             style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, height: 1.2),
@@ -861,6 +963,12 @@ class _Quiz extends StatelessWidget {
             style: TextStyle(color: context.liftBig.muted, fontSize: 16, height: 1.35),
           ),
           const SizedBox(height: 14),
+          if (step == _focusStep)
+            _FocusPicker(
+              selected: answers.focus,
+              onDone: (focus) => onChoose(answers.copyWith(focus: focus), false),
+            )
+          else
           for (final choice in _choices[step])
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
@@ -870,7 +978,10 @@ class _Quiz extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                   alignment: Alignment.centerLeft,
                 ),
-                onPressed: () => onChoose(_apply(answers, step, choice.value), step == 5),
+                onPressed: () => onChoose(
+                  _apply(answers, step, choice.value),
+                  step == quizStepCount - 1,
+                ),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Column(
@@ -928,12 +1039,16 @@ QuizAnswers _apply(QuizAnswers answers, int step, Object value) {
   };
 }
 
+const quizStepCount = 7;
+const _focusStep = 5;
+
 const _titles = [
   'How experienced are you?',
   "What's your main goal?",
   'How many days can you train?',
   'How long are your sessions?',
   'What equipment do you have?',
+  'Anything to emphasize?',
   'What kind of workouts do you like?',
 ];
 
@@ -943,6 +1058,7 @@ const _helpers = [
   'We look for a plan close to the days you can show up.',
   'We look for sessions that fit the time you have.',
   'We only suggest plans you can actually do with this setup.',
+  'Pick any that matter to you. We add a few extra exercises for them.',
   'Pick what sounds good. Not sure is fine.',
 ];
 
@@ -957,6 +1073,7 @@ const _choices = <List<_QuizChoice>>[
     _QuizChoice('strength', 'Get Stronger', 'Add weight to the big lifts.'),
     _QuizChoice('size', 'Build Muscle', 'Grow the muscles you can see.'),
     _QuizChoice('weightLoss', 'Lose Weight', 'Burn more while keeping the muscle you have.'),
+    _QuizChoice('powerlifting', 'Powerlifting', 'Peak your squat, bench, and deadlift.'),
     _QuizChoice('liftBig', 'Just Train Hard', 'A lot of work for your whole body.'),
   ],
   [
@@ -987,6 +1104,8 @@ const _choices = <List<_QuizChoice>>[
     _QuizChoice('dumbbellsOnly', 'Dumbbells Only', 'You train with dumbbells and no barbell.'),
     _QuizChoice('minimalEquipment', 'Minimal Equipment', 'Bodyweight, and maybe a band.'),
   ],
+  // The focus step uses _FocusPicker instead of single choices.
+  [],
   [
     _QuizChoice('balanced', 'Not sure — pick for me', 'We will choose a balanced mix.'),
     _QuizChoice('balanced', 'Balanced', 'A mix of big lifts and smaller exercises.'),
@@ -999,6 +1118,70 @@ const _choices = <List<_QuizChoice>>[
     _QuizChoice('athletic', 'Athletic', 'Power, conditioning, and movement.'),
   ],
 ];
+
+class _FocusPicker extends StatefulWidget {
+  const _FocusPicker({required this.selected, required this.onDone});
+
+  final Set<String> selected;
+  final ValueChanged<Set<String>> onDone;
+
+  @override
+  State<_FocusPicker> createState() => _FocusPickerState();
+}
+
+class _FocusPickerState extends State<_FocusPicker> {
+  late final Set<String> _picked = {...widget.selected};
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.liftBig;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final entry in quizFocusLabels.entries)
+              FilterChip(
+                label: Text(entry.value),
+                selected: _picked.contains(entry.key),
+                showCheckmark: true,
+                labelStyle: TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: _picked.contains(entry.key) ? palette.onPrimary : palette.foreground,
+                ),
+                checkmarkColor: palette.onPrimary,
+                selectedColor: palette.primary,
+                backgroundColor: palette.cardInner,
+                side: BorderSide(
+                  color: _picked.contains(entry.key) ? palette.primary : palette.border,
+                ),
+                onSelected: (on) {
+                  liftBigSelectionHaptic();
+                  setState(() => on ? _picked.add(entry.key) : _picked.remove(entry.key));
+                },
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        FilledButton(
+          onPressed: _picked.isEmpty ? null : () => widget.onDone({..._picked}),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+          child: Text(
+            _picked.isEmpty ? 'Pick one or more' : 'Continue with ${_picked.length}',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800),
+          ),
+        ),
+        const SizedBox(height: 8),
+        TextButton(
+          onPressed: () => widget.onDone(const {}),
+          child: const Text('No preference', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
+      ],
+    );
+  }
+}
 
 class _QuizResultCard extends StatelessWidget {
   const _QuizResultCard({
@@ -1082,10 +1265,27 @@ class _QuizResultCard extends StatelessWidget {
                       for (final lift in workout.lifts)
                         Align(
                           alignment: Alignment.centerLeft,
-                          child: Text(
-                            lift.name,
-                            style: TextStyle(color: context.liftBig.muted),
-                          ),
+                          child: lift.notes == quizAddedNote
+                              ? Text.rich(
+                                  TextSpan(
+                                    text: lift.name,
+                                    children: [
+                                      TextSpan(
+                                        text: '  · $quizAddedNote',
+                                        style: TextStyle(
+                                          color: context.liftBig.primary,
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  style: TextStyle(color: context.liftBig.foreground),
+                                )
+                              : Text(
+                                  lift.name,
+                                  style: TextStyle(color: context.liftBig.muted),
+                                ),
                         ),
                       Align(
                         alignment: Alignment.centerLeft,

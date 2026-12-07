@@ -51,6 +51,10 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  integration_test:
+    sdk: flutter
+  flutter_driver:
+    sdk: flutter
 
   build_runner: '>=2.4.0 <2.17.0'
   drift_dev: ^2.35.1

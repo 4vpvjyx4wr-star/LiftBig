@@ -33,6 +33,7 @@ class AddExerciseCard extends StatelessWidget {
     required this.error,
     required this.onAddNamed,
     required this.onAddCustom,
+    this.dayLifts = const [],
   });
 
   final TextEditingController name;
@@ -40,6 +41,7 @@ class AddExerciseCard extends StatelessWidget {
   final String? error;
   final AddNamedExercise onAddNamed;
   final VoidCallback onAddCustom;
+  final List<DayLiftHint> dayLifts;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +52,7 @@ class AddExerciseCard extends StatelessWidget {
           name: name,
           nameFocus: nameFocus,
           error: error,
+          dayLifts: dayLifts,
           onAddNamed: onAddNamed,
           onAddCustom: onAddCustom,
         ),
@@ -62,17 +65,20 @@ class AddExerciseCard extends StatelessWidget {
 Future<void> showAddExerciseSheet(
   BuildContext context, {
   required AddNamedExercise onAddNamed,
+  List<DayLiftHint> dayLifts = const [],
 }) async {
   await showLiftBigSheet<void>(
     context,
-    builder: (context) => _AddExerciseSheet(onAddNamed: onAddNamed),
+    builder: (context) =>
+        _AddExerciseSheet(onAddNamed: onAddNamed, dayLifts: dayLifts),
   );
 }
 
 class _AddExerciseSheet extends StatefulWidget {
-  const _AddExerciseSheet({required this.onAddNamed});
+  const _AddExerciseSheet({required this.onAddNamed, required this.dayLifts});
 
   final AddNamedExercise onAddNamed;
+  final List<DayLiftHint> dayLifts;
 
   @override
   State<_AddExerciseSheet> createState() => _AddExerciseSheetState();
@@ -130,6 +136,7 @@ class _AddExerciseSheetState extends State<_AddExerciseSheet> {
                   name: _name,
                   nameFocus: _focus,
                   error: _error,
+                  dayLifts: widget.dayLifts,
                   onAddNamed: _pick,
                   onAddCustom: _addCustom,
                 ),
@@ -149,6 +156,7 @@ class _AddExerciseForm extends StatefulWidget {
     required this.error,
     required this.onAddNamed,
     required this.onAddCustom,
+    this.dayLifts = const [],
     this.autofocus = false,
   });
 
@@ -157,6 +165,7 @@ class _AddExerciseForm extends StatefulWidget {
   final String? error;
   final AddNamedExercise onAddNamed;
   final VoidCallback onAddCustom;
+  final List<DayLiftHint> dayLifts;
   final bool autofocus;
 
   @override
@@ -170,6 +179,7 @@ class _AddExerciseFormState extends State<_AddExerciseForm> {
   void initState() {
     super.initState();
     widget.name.addListener(_onName);
+    widget.nameFocus.addListener(_onName);
     _loadCatalog();
   }
 
@@ -180,11 +190,16 @@ class _AddExerciseFormState extends State<_AddExerciseForm> {
       oldWidget.name.removeListener(_onName);
       widget.name.addListener(_onName);
     }
+    if (oldWidget.nameFocus != widget.nameFocus) {
+      oldWidget.nameFocus.removeListener(_onName);
+      widget.nameFocus.addListener(_onName);
+    }
   }
 
   @override
   void dispose() {
     widget.name.removeListener(_onName);
+    widget.nameFocus.removeListener(_onName);
     super.dispose();
   }
 
@@ -202,8 +217,22 @@ class _AddExerciseFormState extends State<_AddExerciseForm> {
     }
   }
 
-  List<LibraryLift> get _suggestions =>
-      rankExerciseSuggestions(_catalog, widget.name.text).take(40).toList();
+  List<LibraryLift> get _related => relatedLiftsForDay(
+    catalog: _catalog,
+    dayLifts: widget.dayLifts,
+    limit: 25,
+  );
+
+  List<LibraryLift> get _chips => _related.take(5).toList();
+
+  List<LibraryLift> get _suggestions {
+    final query = widget.name.text.trim();
+    if (query.isNotEmpty) {
+      return rankExerciseSuggestions(_catalog, query).take(40).toList();
+    }
+    if (!widget.nameFocus.hasFocus) return const [];
+    return _related;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -225,14 +254,28 @@ class _AddExerciseFormState extends State<_AddExerciseForm> {
           spacing: 8,
           runSpacing: 8,
           children: [
-            for (final lift in commonLifts)
+            for (final lift in _chips)
               ActionChip(
-                label: Text(lift),
+                label: Text(lift.name),
                 backgroundColor: context.liftBig.cardInner,
                 side: BorderSide(color: context.liftBig.border),
                 labelStyle: TextStyle(color: context.liftBig.foreground),
-                onPressed: () => widget.onAddNamed(lift),
+                onPressed: () => widget.onAddNamed(
+                  lift.name,
+                  libraryId: lift.id,
+                  isCardio: lift.isCardio,
+                  isCore: lift.isCore,
+                ),
               ),
+            if (_chips.isEmpty && widget.dayLifts.isEmpty)
+              for (final lift in commonLifts.take(5))
+                ActionChip(
+                  label: Text(lift),
+                  backgroundColor: context.liftBig.cardInner,
+                  side: BorderSide(color: context.liftBig.border),
+                  labelStyle: TextStyle(color: context.liftBig.foreground),
+                  onPressed: () => widget.onAddNamed(lift),
+                ),
           ],
         ),
         const SizedBox(height: 12),

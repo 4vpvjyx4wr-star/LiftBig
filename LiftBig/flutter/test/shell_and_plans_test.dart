@@ -209,8 +209,11 @@ void main() {
     expect(catalog.liftById('hip-abductor-machine')!.tutorialUrl, 'https://www.youtube.com/watch?v=2b97cvyH9sE');
     expect(catalog.liftById('sit-up')!.tutorialUrl, 'https://www.youtube.com/watch?v=jDwoBqPH0jk');
     expect(catalog.liftById('sit-up')!.tips, isNotEmpty);
-    expect(catalog.lifts.length, 200);
-    expect(catalog.plans.length, 64);
+    expect(catalog.lifts.length, 201);
+    final adductor = catalog.liftById('hip-adductor-machine')!;
+    expect(adductor.tutorialUrl, 'https://www.youtube.com/watch?v=rd3e8v8RDCk');
+    expect(adductor.muscleGroups, ['adductors']);
+    expect(catalog.plans.length, 71);
     final joeyC4 = catalog.plans.singleWhere((plan) => plan.name == 'Joey C4');
     final monday = joeyC4.workouts.singleWhere((workout) => workout.id == 'plan-joey-c4-mon');
     expect(monday.lifts.first.name, 'Incline DB Press');
@@ -235,7 +238,7 @@ void main() {
         "Joey's Summer PPL/Core/Cut Split",
       ]),
     );
-    expect(catalog.quiz.length, 59);
+    expect(catalog.quiz.length, 65);
     expect(catalog.plans, isNotEmpty);
     expect(catalog.quiz, isNotEmpty);
     expect(

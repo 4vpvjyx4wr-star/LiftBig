@@ -78,12 +78,15 @@ const _muscleWords = <String, Set<String>>{
   'core': {'core'},
   'forearm': {'forearms'},
   'forearms': {'forearms'},
+  'adductor': {'adductors'},
+  'adductors': {'adductors'},
+  'groin': {'adductors'},
   'lat': {'back'},
   'lats': {'back'},
   'trap': {'back'},
   'traps': {'back'},
-  'leg': {'quads', 'hamstrings', 'glutes', 'calves'},
-  'legs': {'quads', 'hamstrings', 'glutes', 'calves'},
+  'leg': {'quads', 'hamstrings', 'glutes', 'calves', 'adductors'},
+  'legs': {'quads', 'hamstrings', 'glutes', 'calves', 'adductors'},
   'back': {'back'},
   'pull': {'back', 'biceps'},
   'push': {'chest', 'shoulders', 'triceps'},
@@ -119,6 +122,100 @@ bool libraryLiftMatchesQuery(LibraryLift lift, String query) {
 }
 
 /// Name matches first, then abbreviations, then muscle groups and tags.
+/// The five lifts offered on a day that does not have any yet.
+const List<String> quickAddNames = [
+  'Bench Press',
+  'Squat',
+  'Deadlift',
+  'Overhead Press',
+  'Barbell Row',
+];
+
+class DayLiftHint {
+  const DayLiftHint({required this.name, this.libraryId});
+
+  final String name;
+  final String? libraryId;
+}
+
+/// Empty days get the common five. A day with lifts gets library work that
+/// shares a muscle group or a push, pull, or legs tag, skipping names already there.
+List<LibraryLift> relatedLiftsForDay({
+  required List<LibraryLift> catalog,
+  required List<DayLiftHint> dayLifts,
+  int limit = 5,
+}) {
+  if (limit < 1 || catalog.isEmpty) return const [];
+  if (dayLifts.isEmpty) {
+    final picks = <LibraryLift>[];
+    for (final name in quickAddNames) {
+      for (final lift in catalog) {
+        if (lift.name.toLowerCase() == name.toLowerCase()) {
+          picks.add(lift);
+          break;
+        }
+      }
+    }
+    return picks.take(limit).toList();
+  }
+  final usedNames = {
+    for (final lift in dayLifts) lift.name.trim().toLowerCase(),
+  };
+  final groups = <String>{};
+  final movement = <String>{};
+  for (final hint in dayLifts) {
+    final match = _liftForHint(catalog, hint);
+    if (match == null) continue;
+    groups.addAll(match.muscleGroups.map((group) => group.toLowerCase()));
+    for (final tag in match.tags) {
+      final lower = tag.toLowerCase();
+      if (lower == 'push' || lower == 'pull' || lower == 'legs') {
+        movement.add(lower);
+      }
+    }
+  }
+  if (groups.isEmpty && movement.isEmpty) return const [];
+  final ranked = [
+    for (final lift in catalog)
+      if (!usedNames.contains(lift.name.trim().toLowerCase())) lift,
+  ];
+  ranked.sort((a, b) {
+    final score = _relatedScore(b, groups, movement) -
+        _relatedScore(a, groups, movement);
+    if (score != 0) return score;
+    return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+  });
+  return [
+    for (final lift in ranked)
+      if (_relatedScore(lift, groups, movement) > 0) lift,
+  ].take(limit).toList();
+}
+
+LibraryLift? _liftForHint(List<LibraryLift> catalog, DayLiftHint hint) {
+  final id = hint.libraryId?.trim();
+  if (id != null && id.isNotEmpty) {
+    for (final lift in catalog) {
+      if (lift.id == id) return lift;
+    }
+  }
+  final name = hint.name.trim().toLowerCase();
+  for (final lift in catalog) {
+    if (lift.name.trim().toLowerCase() == name) return lift;
+  }
+  return null;
+}
+
+int _relatedScore(LibraryLift lift, Set<String> groups, Set<String> movement) {
+  var score = 0;
+  for (final group in lift.muscleGroups) {
+    if (groups.contains(group.toLowerCase())) score += 2;
+  }
+  for (final tag in lift.tags) {
+    if (movement.contains(tag.toLowerCase())) score += 1;
+  }
+  return score;
+}
+
 List<LibraryLift> rankExerciseSuggestions(List<LibraryLift> lifts, String query) {
   final prepared = _prepareQuery(query);
   if (prepared.isEmpty) return const [];

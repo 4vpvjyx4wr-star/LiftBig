@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -18,25 +20,22 @@ import 'ui/rest_timer_tile.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final firebaseReady = await initializeFirebaseIfReady();
   final journal = JournalRepository(AppDatabase.defaults());
-  final sync = SyncController(journal: journal, firebaseReady: firebaseReady);
-  await sync.load();
-  CompanionBridge.shared.setWatchCompanions(
-    await journal.loadWatchCompanionSettings(),
-  );
   final notifications = FlutterRestNotificationScheduler();
-  await notifications.initialize();
-  final dailyReminder = FlutterDailyLiftReminderScheduler(
-    restScheduler: notifications,
-  );
-  final reminderSettings = await journal.loadDailyLiftReminderSettings();
-  await dailyReminder.applySettings(reminderSettings);
   final restTimer = RestTimerController(
     journal: journal,
     notifications: notifications,
   );
-  await restTimer.load();
+  // The first frame needs Firebase's answer and a restored rest timer. The
+  // timer schedules notifications, so it loads after they initialize.
+  final (firebaseReady, _) = await (
+    initializeFirebaseIfReady(),
+    notifications.initialize().then((_) => restTimer.load()),
+  ).wait;
+  final sync = SyncController(journal: journal, firebaseReady: firebaseReady);
+  final dailyReminder = FlutterDailyLiftReminderScheduler(
+    restScheduler: notifications,
+  );
   runApp(
     LiftBigApp(
       journal: journal,
@@ -45,6 +44,20 @@ Future<void> main() async {
       dailyReminder: dailyReminder,
     ),
   );
+  unawaited(_finishStartup(journal, sync, dailyReminder));
+}
+
+/// Work the first frame does not need. Sync notifies its listeners when loaded.
+Future<void> _finishStartup(
+  JournalRepository journal,
+  SyncController sync,
+  DailyLiftReminderScheduler dailyReminder,
+) async {
+  await Future.wait([
+    sync.load(),
+    journal.loadWatchCompanionSettings().then(CompanionBridge.shared.setWatchCompanions),
+    journal.loadDailyLiftReminderSettings().then(dailyReminder.applySettings),
+  ]);
 }
 
 class LiftBigApp extends StatefulWidget {

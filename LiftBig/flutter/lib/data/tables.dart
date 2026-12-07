@@ -81,6 +81,9 @@ class WorkoutSets extends Table {
   BoolColumn get checked => boolean().withDefault(const Constant(false))();
   BoolColumn get isWarmup => boolean().withDefault(const Constant(false))();
 
+  /// A lighter set taken right after a working set.
+  BoolColumn get isDrop => boolean().withDefault(const Constant(false))();
+
   /// Easy, Moderate, or Difficult. Null until the lifter rates the set.
   TextColumn get difficulty => text().nullable()();
 

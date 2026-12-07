@@ -45,6 +45,9 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
   /// True only after this process has seen the countdown still running.
   /// Cold start of a finished rest must not arm it, or the first tick loops.
   var _allowFinishedAlarm = false;
+
+  /// The finished-rest lock screen alert is posted once per countdown.
+  var _lockScreenRestPosted = false;
   var _alarmEpoch = 0;
   var _watchListening = false;
   var _observingLifecycle = false;
@@ -236,6 +239,7 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
     _alarmEpoch += 1;
     _alarmRinging = false;
     _allowFinishedAlarm = true;
+    _lockScreenRestPosted = false;
     if (_alerts.notificationEnabled) {
       await _notifications.requestPermissionIfNeeded();
     }
@@ -287,6 +291,7 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
     if (left <= 0) return;
     _claimRev();
     _allowFinishedAlarm = true;
+    _lockScreenRestPosted = false;
     if (_alerts.notificationEnabled) {
       await _notifications.requestPermissionIfNeeded();
     }
@@ -351,6 +356,7 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
     final endAt = _now().add(Duration(seconds: seconds));
     _playedFinishedFeedback = false;
     _allowFinishedAlarm = true;
+    _lockScreenRestPosted = false;
     _snapshot = RestTimerSnapshot(
       active: true,
       exerciseId: _snapshot.exerciseId,
@@ -399,6 +405,7 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
     _alarmEpoch += 1;
     _alarmRinging = false;
     _allowFinishedAlarm = true;
+    _lockScreenRestPosted = false;
     if (_alerts.notificationEnabled) {
       await _notifications.requestPermissionIfNeeded();
     }
@@ -526,12 +533,19 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_playFinished(epoch));
   }
 
+  Future<void> _postLockScreenRestOnce() async {
+    if (_lockScreenRestPosted || _disposed || !_alerts.notificationEnabled) {
+      return;
+    }
+    _lockScreenRestPosted = true;
+    await _notifications.cancelRestFinished();
+    if (_disposed) return;
+    await _notifications.keepLockScreenRest(_notificationOptions());
+  }
+
   Future<void> _playFinished(int epoch) async {
-    final looping = await playRestTimerFinishedAlerts(
-      _alerts,
-      onAlarmPlayed: () =>
-          _notifications.keepLockScreenRest(_notificationOptions()),
-    );
+    await _postLockScreenRestOnce();
+    final looping = await playRestTimerFinishedAlerts(_alerts);
     if (epoch != _alarmEpoch) {
       if (isRunning && _alerts.soundEnabled) {
         await RestAlarm.stopKeepAlive();
@@ -628,9 +642,10 @@ class RestTimerController extends ChangeNotifier with WidgetsBindingObserver {
         state == AppLifecycleState.hidden ||
         state == AppLifecycleState.paused;
     if (!leaving || _disposed || !_alerts.notificationEnabled) return;
-    final finished = _alarmRinging || (_snapshot.active && remaining <= 0);
+    final finished = _alarmRinging ||
+        (_allowFinishedAlarm && _snapshot.active && remaining <= 0);
     if (!finished) return;
-    unawaited(_notifications.keepLockScreenRest(_notificationOptions()));
+    unawaited(_postLockScreenRestOnce());
   }
 
   void _observeLifecycle() {

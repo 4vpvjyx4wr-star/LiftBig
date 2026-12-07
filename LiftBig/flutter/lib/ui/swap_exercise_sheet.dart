@@ -22,7 +22,7 @@ Future<bool> showSwapExerciseSheet(
     return false;
   }
   if (!context.mounted) return false;
-  final picked = await showLiftBigSheet<LibraryLift>(
+  final picked = await showLiftBigSheet<_SwapPick>(
     context,
     backgroundColor: context.liftBig.background,
     builder: (context) => _SwapExerciseSheet(
@@ -31,14 +31,23 @@ Future<bool> showSwapExerciseSheet(
     ),
   );
   if (picked == null) return false;
+  final lift = picked.lift;
   await journal.replaceExercise(
     exerciseId: exercise.id,
-    name: picked.name,
-    libraryId: picked.id,
-    isCardio: picked.isCardio,
-    isCore: picked.isCore,
+    name: lift?.name ?? picked.customName ?? exercise.name,
+    libraryId: lift?.id,
+    isCardio: lift?.isCardio ?? false,
+    isCore: lift?.isCore ?? false,
   );
   return true;
+}
+
+class _SwapPick {
+  const _SwapPick.library(this.lift) : customName = null;
+  const _SwapPick.custom(this.customName) : lift = null;
+
+  final LibraryLift? lift;
+  final String? customName;
 }
 
 class _SwapExerciseSheet extends StatefulWidget {
@@ -83,6 +92,16 @@ class _SwapExerciseSheetState extends State<_SwapExerciseSheet> {
     ];
   }
 
+  String? get _customName {
+    final written = _search.text.trim();
+    if (written.length < 2) return null;
+    final lower = written.toLowerCase();
+    for (final lift in _ranked) {
+      if (lift.name.toLowerCase() == lower) return null;
+    }
+    return written;
+  }
+
   @override
   Widget build(BuildContext context) {
     final lifts = _visible;
@@ -107,37 +126,38 @@ class _SwapExerciseSheetState extends State<_SwapExerciseSheet> {
                 decoration: const InputDecoration(
                   hintText: 'Search lifts.',
                 ),
+                onTap: scheduleRevealFocusedField,
               ),
             ),
             Expanded(
-              child: lifts.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        'No matching lifts.',
-                        style: TextStyle(color: context.liftBig.muted),
-                      ),
-                    )
-                  : ListView.builder(
-                      itemCount: lifts.length,
-                      itemBuilder: (context, index) {
-                        final lift = lifts[index];
-                        final groups = [
-                          for (final group in lift.muscleGroups)
-                            muscleGroupLabels[group] ?? group,
-                        ];
-                        return ListTile(
-                          title: Text(lift.name),
-                          subtitle: groups.isEmpty
-                              ? null
-                              : Text(groups.join(', ')),
-                          onTap: () {
-                            liftBigSelectionHaptic();
-                            Navigator.of(context).pop(lift);
-                          },
-                        );
+              child: ListView.builder(
+                itemCount: lifts.length + (_customName == null ? 0 : 1),
+                itemBuilder: (context, index) {
+                  if (_customName != null && index == 0) {
+                    return ListTile(
+                      title: Text('Use "$_customName"'),
+                      subtitle: const Text('Not in the library'),
+                      onTap: () {
+                        liftBigSelectionHaptic();
+                        Navigator.of(context).pop(_SwapPick.custom(_customName!));
                       },
-                    ),
+                    );
+                  }
+                  final lift = lifts[_customName == null ? index : index - 1];
+                  final groups = [
+                    for (final group in lift.muscleGroups)
+                      muscleGroupLabels[group] ?? group,
+                  ];
+                  return ListTile(
+                    title: Text(lift.name),
+                    subtitle: groups.isEmpty ? null : Text(groups.join(', ')),
+                    onTap: () {
+                      liftBigSelectionHaptic();
+                      Navigator.of(context).pop(_SwapPick.library(lift));
+                    },
+                  );
+                },
+              ),
             ),
           ],
         ),

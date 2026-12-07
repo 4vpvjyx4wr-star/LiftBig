@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Matches the default LiftBig canvas so launch does not flash white. -->
+    <color name="liftbig_launch">#0A0F1E</color>
+</resources>

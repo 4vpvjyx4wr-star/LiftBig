@@ -64,7 +64,8 @@ class RestTimerOverlay extends StatelessWidget {
         }
         if (!controller.showsFloatingCard) return const SizedBox.shrink();
         return RestTimerTileOverlay(
-          key: ValueKey(controller.snapshot.endAtEpochMs),
+          // A new key on pause or reset reloaded the saved spot and jumped the card.
+          key: const ValueKey('liftbig-rest-card'),
           journal: journal,
           remaining: controller.remaining,
           running: controller.isRunning,

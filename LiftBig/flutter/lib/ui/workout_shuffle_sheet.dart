@@ -148,6 +148,7 @@ class _WorkoutShuffleSheet extends StatelessWidget {
           types: strengthGearChoices(catalog.equipmentTypes),
           selected: equipmentSet,
           onChanged: onEquipmentChanged,
+          initiallyExpanded: true,
         ),
         _GearMenu(
           title: 'Cardio',
@@ -291,12 +292,14 @@ class _GearMenu extends StatelessWidget {
     required this.types,
     required this.selected,
     required this.onChanged,
+    this.initiallyExpanded = false,
   });
 
   final String title;
   final List<String> types;
   final Set<String> selected;
   final void Function(String equipment, bool selected) onChanged;
+  final bool initiallyExpanded;
 
   @override
   Widget build(BuildContext context) {
@@ -304,7 +307,7 @@ class _GearMenu extends StatelessWidget {
     return Theme(
       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
       child: ExpansionTile(
-        initiallyExpanded: false,
+        initiallyExpanded: initiallyExpanded,
         tilePadding: EdgeInsets.zero,
         iconColor: context.liftBig.muted,
         collapsedIconColor: context.liftBig.muted,

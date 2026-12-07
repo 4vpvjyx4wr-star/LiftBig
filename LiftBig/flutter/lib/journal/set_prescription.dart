@@ -1,3 +1,5 @@
+import '../catalog/liftbig_catalog.dart';
+import '../ids.dart';
 import 'logged_day.dart';
 import 'progressive_overload.dart';
 
@@ -7,6 +9,15 @@ bool isSingleRepCount(String raw) => RegExp(r'^\d+$').hasMatch(raw.trim());
 /// A plain weight such as 135 or 62.5. Ranges and words stay on the goal.
 bool isSingleWeight(String raw) =>
     RegExp(r'^\d+(?:[.,]\d+)?$').hasMatch(raw.trim());
+
+/// About 20% lighter, rounded to the nearest 5. Blank when [weight] is not a number.
+String lighterDropWeight(String weight) {
+  final value = double.tryParse(weight.trim().replaceAll(',', '.'));
+  if (value == null || value <= 0) return '';
+  final lighter = (value * 0.8 / 5).round() * 5;
+  if (lighter <= 0) return '';
+  return '$lighter';
+}
 
 /// True when logged reps still hold a range such as 8-12 from an older assign.
 bool storedRepsAreGoal(String raw) {
@@ -32,6 +43,125 @@ class AssignedPrescription {
   final String? targetReps;
   final String? targetWeight;
   final List<AssignedSet> sets;
+}
+
+class LoggedPlanSet {
+  const LoggedPlanSet({
+    required this.reps,
+    required this.weight,
+    this.isDrop = false,
+  });
+
+  final String reps;
+  final String weight;
+  final bool isDrop;
+}
+
+class LoggedPlanExercise {
+  const LoggedPlanExercise({
+    required this.targetReps,
+    required this.targetWeight,
+    required this.sets,
+  });
+
+  final String? targetReps;
+  final String? targetWeight;
+  final List<LoggedPlanSet> sets;
+}
+
+/// Circuits, drops, and ladders keep a row per set. Uniform work uses the goal.
+bool keepCatalogSetRows({
+  required bool isCircuit,
+  required List<({String reps, String weight, bool isDrop})> sets,
+}) {
+  if (isCircuit || sets.any((set) => set.isDrop)) return true;
+  final reps = {
+    for (final set in sets)
+      if (set.reps.trim().isNotEmpty) set.reps.trim(),
+  };
+  if (reps.length > 1) return true;
+  final weights = {
+    for (final set in sets)
+      if (set.weight.trim().isNotEmpty) set.weight.trim(),
+  };
+  return weights.length > 1;
+}
+
+LoggedPlanExercise loggedPlanSets({
+  required List<({String reps, String weight, bool isDrop})> sets,
+  required bool keepEachSet,
+  bool isCircuit = false,
+}) {
+  if (!keepEachSet) {
+    final prescribed = prescriptionFromCatalogSets([
+      for (final set in sets) (reps: set.reps, weight: set.weight),
+    ]);
+    return LoggedPlanExercise(
+      targetReps: prescribed.targetReps,
+      targetWeight: prescribed.targetWeight,
+      sets: [
+        for (final set in prescribed.sets)
+          LoggedPlanSet(reps: set.reps, weight: set.weight),
+      ],
+    );
+  }
+  String? targetReps;
+  String? targetWeight;
+  for (final set in sets) {
+    if (targetReps == null && set.reps.trim().isNotEmpty) {
+      targetReps = set.reps.trim();
+    }
+    if (targetWeight == null && set.weight.trim().isNotEmpty) {
+      targetWeight = set.weight.trim();
+    }
+  }
+  // A ladder's rungs become the goal, one per working set, so the reps boxes
+  // open empty instead of looking already logged. Circuits keep their rounds.
+  final working = [
+    for (final set in sets)
+      if (!set.isDrop) set.reps.trim(),
+  ];
+  final ladder = !isCircuit &&
+      working.length > 1 &&
+      working.every(isSingleRepCount) &&
+      working.toSet().length > 1;
+  if (ladder) targetReps = working.join(', ');
+  return LoggedPlanExercise(
+    targetReps: targetReps,
+    targetWeight: targetWeight,
+    sets: [
+      for (final set in sets)
+        LoggedPlanSet(
+          reps: isCircuit ? set.reps : (storedRepsAreGoal(set.reps) ? set.reps : ''),
+          weight: isSingleWeight(set.weight)
+              ? set.weight.replaceAll(',', '.')
+              : set.weight.trim(),
+          isDrop: set.isDrop,
+        ),
+    ],
+  );
+}
+
+/// New group ids for one assignment, so a workout added twice to the same day
+/// does not merge its supersets into one giant set.
+Map<String, String> freshSupersetIds(Iterable<CatalogLift> lifts) {
+  return {
+    for (final lift in lifts)
+      if (lift.supersetGroupId?.trim().isNotEmpty == true)
+        lift.supersetGroupId!: '',
+  }.map((key, _) => MapEntry(key, newId()));
+}
+
+LoggedPlanExercise loggedPlanFromLift(CatalogLift lift) {
+  final rows = [
+    for (final set in lift.sets)
+      (reps: set.reps, weight: set.weight, isDrop: set.isDrop),
+  ];
+  return loggedPlanSets(
+    sets: rows,
+    keepEachSet: keepCatalogSetRows(isCircuit: lift.isCircuit, sets: rows),
+    isCircuit: lift.isCircuit,
+  );
 }
 
 /// Catalog reps and weight land on the lift goal. Logged reps stay empty.
@@ -73,9 +203,27 @@ String? exerciseGoalReps({
   return null;
 }
 
-/// Goal shown for one set. A range left in the reps box counts as the goal.
-String? goalRepsForSet({required String? targetReps, required String storedReps}) {
+/// Rungs of a ladder goal such as `12, 10, 8, 6`. Null for any other goal.
+List<String>? ladderGoalRungs(String? targetReps) {
   final goal = (targetReps ?? '').trim();
+  if (!goal.contains(',')) return null;
+  final parts = [for (final part in goal.split(',')) part.trim()];
+  if (parts.length < 2 || !parts.every(isSingleRepCount)) return null;
+  return parts;
+}
+
+/// Goal shown for one set. A range left in the reps box counts as the goal.
+/// For a ladder goal, [workingIndex] picks that set's rung.
+String? goalRepsForSet({
+  required String? targetReps,
+  required String storedReps,
+  int? workingIndex,
+}) {
+  final goal = (targetReps ?? '').trim();
+  final rungs = ladderGoalRungs(goal);
+  if (rungs != null && workingIndex != null) {
+    return rungs[workingIndex.clamp(0, rungs.length - 1)];
+  }
   if (goal.isNotEmpty) return goal;
   if (storedRepsAreGoal(storedReps)) return storedReps.trim();
   return null;

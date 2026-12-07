@@ -56,6 +56,7 @@ class KeyboardDismiss extends StatefulWidget {
 
 class _KeyboardDismissState extends State<KeyboardDismiss> {
   bool _open = false;
+  Offset? _pointerDown;
 
   @override
   void initState() {
@@ -80,6 +81,24 @@ class _KeyboardDismissState extends State<KeyboardDismiss> {
     if (open != _open) setState(() => _open = open);
   }
 
+  void _onPointerDown(PointerDownEvent event) {
+    _pointerDown = event.position;
+  }
+
+  void _onPointerUp(PointerUpEvent event) {
+    final down = _pointerDown;
+    _pointerDown = null;
+    if (down == null) return;
+    // A drag on the rep wheel must not drop the Done bar. That resize
+    // slides the wheel under the finger.
+    if ((event.position - down).distance > 18) return;
+    dismissKeyboardIfOutside(event.position);
+  }
+
+  void _onPointerCancel(PointerCancelEvent event) {
+    _pointerDown = null;
+  }
+
   @override
   Widget build(BuildContext context) {
     return _buildDismiss(context);
@@ -92,7 +111,9 @@ class _KeyboardDismissState extends State<KeyboardDismiss> {
     final bar = open ? KeyboardDismissScaffold.toolbarHeight : 0.0;
     return Listener(
       behavior: HitTestBehavior.translucent,
-      onPointerDown: (event) => dismissKeyboardIfOutside(event.position),
+      onPointerDown: _onPointerDown,
+      onPointerUp: _onPointerUp,
+      onPointerCancel: _onPointerCancel,
       child: LayoutBuilder(
         builder: (context, constraints) {
           final bounded =
@@ -148,17 +169,25 @@ class KeyboardDoneBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: context.liftBig.card,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(top: BorderSide(color: context.liftBig.border)),
-        ),
-        child: Align(
-          alignment: Alignment.centerRight,
-          child: TextButton(
-            onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
-            child: const Text('Done'),
+    return SizedBox(
+      height: KeyboardDismissScaffold.toolbarHeight,
+      child: Material(
+        color: context.liftBig.card,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(top: BorderSide(color: context.liftBig.border)),
+          ),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              style: TextButton.styleFrom(
+                minimumSize: const Size(64, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              onPressed: () => FocusManager.instance.primaryFocus?.unfocus(),
+              child: const Text('Done'),
+            ),
           ),
         ),
       ),
@@ -184,6 +213,42 @@ bool textInputHasPrimaryFocus() {
     return true;
   });
   return found;
+}
+
+/// Scrolls the focused field into the band above the keyboard.
+void scheduleRevealFocusedField() {
+  void reveal() {
+    final context = FocusManager.instance.primaryFocus?.context;
+    if (context == null || !context.mounted) return;
+    if (Scrollable.maybeOf(context) == null) return;
+    Scrollable.ensureVisible(
+      context,
+      alignment: 0.25,
+      duration: const Duration(milliseconds: 180),
+      curve: Curves.easeOut,
+    );
+  }
+
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    reveal();
+    WidgetsBinding.instance.addPostFrameCallback((_) => reveal());
+  });
+}
+
+/// Sizes a sheet so its contents sit above the keyboard.
+Widget sheetAboveKeyboard(BuildContext context, Widget child) {
+  final keyboard = keyboardBottomInset(context);
+  return Padding(
+    padding: EdgeInsets.only(bottom: keyboard),
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final max = constraints.maxHeight.isFinite
+            ? constraints.maxHeight
+            : MediaQuery.sizeOf(context).height * 0.72;
+        return SizedBox(height: max, child: child);
+      },
+    ),
+  );
 }
 
 /// Unfocuses the primary field when [global] is outside that field.

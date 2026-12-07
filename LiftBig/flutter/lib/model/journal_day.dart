@@ -24,6 +24,7 @@ class JournalSet {
     this.durationSeconds,
     this.checked = false,
     this.isWarmup = false,
+    this.isDrop = false,
     this.difficulty,
   });
 
@@ -34,6 +35,7 @@ class JournalSet {
   final String? durationSeconds;
   final bool checked;
   final bool isWarmup;
+  final bool isDrop;
 
   /// Null until the lifter taps Easy, Moderate, or Difficult.
   final String? difficulty;
@@ -48,6 +50,7 @@ class JournalSet {
       'durationSeconds': durationSeconds,
       'checked': checked,
       'isWarmup': isWarmup,
+      'isDrop': isDrop,
       'difficulty': ? rating,
     };
   }
@@ -61,6 +64,7 @@ class JournalSet {
       durationSeconds: _string(json['durationSeconds']),
       checked: json['checked'] == true,
       isWarmup: json['isWarmup'] == true,
+      isDrop: json['isDrop'] == true,
       difficulty: canonicalSetDifficulty(json['difficulty']),
     );
   }

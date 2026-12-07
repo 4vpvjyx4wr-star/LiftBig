@@ -99,11 +99,15 @@ List<JournalExercise> journalExercisesFromCatalogWorkout(CatalogWorkout workout)
         id: newId(),
         sortOrder: exerciseIndex,
         name: lift.name,
+        notes: lift.notes,
         libraryId: lift.libraryId,
         isCardio: lift.isCardio,
         isCore: lift.isCore,
         isCircuit: lift.isCircuit,
         targetDuration: lift.targetDuration,
+        targetTimeSeconds: lift.holdSeconds != null && lift.holdSeconds! > 0
+            ? '${lift.holdSeconds}'
+            : null,
         supersetGroupId: lift.supersetGroupId,
         supersetLabel: lift.supersetLabel,
         supersetOrder: lift.supersetOrder,
@@ -116,6 +120,10 @@ List<JournalExercise> journalExercisesFromCatalogWorkout(CatalogWorkout workout)
               sortOrder: setIndex,
               reps: sets[setIndex].reps,
               weight: sets[setIndex].weight,
+              isDrop: sets[setIndex].isDrop,
+              durationSeconds: lift.holdSeconds != null && lift.holdSeconds! > 0
+                  ? '${lift.holdSeconds}'
+                  : null,
             ),
         ],
       ),

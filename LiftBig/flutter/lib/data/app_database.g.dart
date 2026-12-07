@@ -2065,6 +2065,19 @@ class $WorkoutSetsTable extends WorkoutSets
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _isDropMeta = const VerificationMeta('isDrop');
+  @override
+  late final GeneratedColumn<bool> isDrop = GeneratedColumn<bool>(
+    'is_drop',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_drop" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   static const VerificationMeta _difficultyMeta = const VerificationMeta(
     'difficulty',
   );
@@ -2086,6 +2099,7 @@ class $WorkoutSetsTable extends WorkoutSets
     durationSeconds,
     checked,
     isWarmup,
+    isDrop,
     difficulty,
   ];
   @override
@@ -2154,6 +2168,12 @@ class $WorkoutSetsTable extends WorkoutSets
         isWarmup.isAcceptableOrUnknown(data['is_warmup']!, _isWarmupMeta),
       );
     }
+    if (data.containsKey('is_drop')) {
+      context.handle(
+        _isDropMeta,
+        isDrop.isAcceptableOrUnknown(data['is_drop']!, _isDropMeta),
+      );
+    }
     if (data.containsKey('difficulty')) {
       context.handle(
         _difficultyMeta,
@@ -2201,6 +2221,10 @@ class $WorkoutSetsTable extends WorkoutSets
         DriftSqlType.bool,
         data['${effectivePrefix}is_warmup'],
       )!,
+      isDrop: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_drop'],
+      )!,
       difficulty: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}difficulty'],
@@ -2224,6 +2248,9 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
   final bool checked;
   final bool isWarmup;
 
+  /// A lighter set taken right after a working set.
+  final bool isDrop;
+
   /// Easy, Moderate, or Difficult. Null until the lifter rates the set.
   final String? difficulty;
   const WorkoutSet({
@@ -2235,6 +2262,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     this.durationSeconds,
     required this.checked,
     required this.isWarmup,
+    required this.isDrop,
     this.difficulty,
   });
   @override
@@ -2250,6 +2278,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     }
     map['checked'] = Variable<bool>(checked);
     map['is_warmup'] = Variable<bool>(isWarmup);
+    map['is_drop'] = Variable<bool>(isDrop);
     if (!nullToAbsent || difficulty != null) {
       map['difficulty'] = Variable<String>(difficulty);
     }
@@ -2268,6 +2297,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           : Value(durationSeconds),
       checked: Value(checked),
       isWarmup: Value(isWarmup),
+      isDrop: Value(isDrop),
       difficulty: difficulty == null && nullToAbsent
           ? const Value.absent()
           : Value(difficulty),
@@ -2288,6 +2318,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       durationSeconds: serializer.fromJson<String?>(json['durationSeconds']),
       checked: serializer.fromJson<bool>(json['checked']),
       isWarmup: serializer.fromJson<bool>(json['isWarmup']),
+      isDrop: serializer.fromJson<bool>(json['isDrop']),
       difficulty: serializer.fromJson<String?>(json['difficulty']),
     );
   }
@@ -2303,6 +2334,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
       'durationSeconds': serializer.toJson<String?>(durationSeconds),
       'checked': serializer.toJson<bool>(checked),
       'isWarmup': serializer.toJson<bool>(isWarmup),
+      'isDrop': serializer.toJson<bool>(isDrop),
       'difficulty': serializer.toJson<String?>(difficulty),
     };
   }
@@ -2316,6 +2348,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     Value<String?> durationSeconds = const Value.absent(),
     bool? checked,
     bool? isWarmup,
+    bool? isDrop,
     Value<String?> difficulty = const Value.absent(),
   }) => WorkoutSet(
     id: id ?? this.id,
@@ -2328,6 +2361,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
         : this.durationSeconds,
     checked: checked ?? this.checked,
     isWarmup: isWarmup ?? this.isWarmup,
+    isDrop: isDrop ?? this.isDrop,
     difficulty: difficulty.present ? difficulty.value : this.difficulty,
   );
   WorkoutSet copyWithCompanion(WorkoutSetsCompanion data) {
@@ -2344,6 +2378,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           : this.durationSeconds,
       checked: data.checked.present ? data.checked.value : this.checked,
       isWarmup: data.isWarmup.present ? data.isWarmup.value : this.isWarmup,
+      isDrop: data.isDrop.present ? data.isDrop.value : this.isDrop,
       difficulty: data.difficulty.present
           ? data.difficulty.value
           : this.difficulty,
@@ -2361,6 +2396,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           ..write('durationSeconds: $durationSeconds, ')
           ..write('checked: $checked, ')
           ..write('isWarmup: $isWarmup, ')
+          ..write('isDrop: $isDrop, ')
           ..write('difficulty: $difficulty')
           ..write(')'))
         .toString();
@@ -2376,6 +2412,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
     durationSeconds,
     checked,
     isWarmup,
+    isDrop,
     difficulty,
   );
   @override
@@ -2390,6 +2427,7 @@ class WorkoutSet extends DataClass implements Insertable<WorkoutSet> {
           other.durationSeconds == this.durationSeconds &&
           other.checked == this.checked &&
           other.isWarmup == this.isWarmup &&
+          other.isDrop == this.isDrop &&
           other.difficulty == this.difficulty);
 }
 
@@ -2402,6 +2440,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
   final Value<String?> durationSeconds;
   final Value<bool> checked;
   final Value<bool> isWarmup;
+  final Value<bool> isDrop;
   final Value<String?> difficulty;
   final Value<int> rowid;
   const WorkoutSetsCompanion({
@@ -2413,6 +2452,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     this.durationSeconds = const Value.absent(),
     this.checked = const Value.absent(),
     this.isWarmup = const Value.absent(),
+    this.isDrop = const Value.absent(),
     this.difficulty = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2425,6 +2465,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     this.durationSeconds = const Value.absent(),
     this.checked = const Value.absent(),
     this.isWarmup = const Value.absent(),
+    this.isDrop = const Value.absent(),
     this.difficulty = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
@@ -2439,6 +2480,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     Expression<String>? durationSeconds,
     Expression<bool>? checked,
     Expression<bool>? isWarmup,
+    Expression<bool>? isDrop,
     Expression<String>? difficulty,
     Expression<int>? rowid,
   }) {
@@ -2451,6 +2493,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
       if (durationSeconds != null) 'duration_seconds': durationSeconds,
       if (checked != null) 'checked': checked,
       if (isWarmup != null) 'is_warmup': isWarmup,
+      if (isDrop != null) 'is_drop': isDrop,
       if (difficulty != null) 'difficulty': difficulty,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2465,6 +2508,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     Value<String?>? durationSeconds,
     Value<bool>? checked,
     Value<bool>? isWarmup,
+    Value<bool>? isDrop,
     Value<String?>? difficulty,
     Value<int>? rowid,
   }) {
@@ -2477,6 +2521,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
       durationSeconds: durationSeconds ?? this.durationSeconds,
       checked: checked ?? this.checked,
       isWarmup: isWarmup ?? this.isWarmup,
+      isDrop: isDrop ?? this.isDrop,
       difficulty: difficulty ?? this.difficulty,
       rowid: rowid ?? this.rowid,
     );
@@ -2509,6 +2554,9 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
     if (isWarmup.present) {
       map['is_warmup'] = Variable<bool>(isWarmup.value);
     }
+    if (isDrop.present) {
+      map['is_drop'] = Variable<bool>(isDrop.value);
+    }
     if (difficulty.present) {
       map['difficulty'] = Variable<String>(difficulty.value);
     }
@@ -2529,6 +2577,7 @@ class WorkoutSetsCompanion extends UpdateCompanion<WorkoutSet> {
           ..write('durationSeconds: $durationSeconds, ')
           ..write('checked: $checked, ')
           ..write('isWarmup: $isWarmup, ')
+          ..write('isDrop: $isDrop, ')
           ..write('difficulty: $difficulty, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4171,6 +4220,7 @@ typedef $$WorkoutSetsTableCreateCompanionBuilder =
       Value<String?> durationSeconds,
       Value<bool> checked,
       Value<bool> isWarmup,
+      Value<bool> isDrop,
       Value<String?> difficulty,
       Value<int> rowid,
     });
@@ -4184,6 +4234,7 @@ typedef $$WorkoutSetsTableUpdateCompanionBuilder =
       Value<String?> durationSeconds,
       Value<bool> checked,
       Value<bool> isWarmup,
+      Value<bool> isDrop,
       Value<String?> difficulty,
       Value<int> rowid,
     });
@@ -4251,6 +4302,11 @@ class $$WorkoutSetsTableFilterComposer
 
   ColumnFilters<bool> get isWarmup => $composableBuilder(
     column: $table.isWarmup,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isDrop => $composableBuilder(
+    column: $table.isDrop,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4327,6 +4383,11 @@ class $$WorkoutSetsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<bool> get isDrop => $composableBuilder(
+    column: $table.isDrop,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get difficulty => $composableBuilder(
     column: $table.difficulty,
     builder: (column) => ColumnOrderings(column),
@@ -4387,6 +4448,9 @@ class $$WorkoutSetsTableAnnotationComposer
 
   GeneratedColumn<bool> get isWarmup =>
       $composableBuilder(column: $table.isWarmup, builder: (column) => column);
+
+  GeneratedColumn<bool> get isDrop =>
+      $composableBuilder(column: $table.isDrop, builder: (column) => column);
 
   GeneratedColumn<String> get difficulty => $composableBuilder(
     column: $table.difficulty,
@@ -4453,6 +4517,7 @@ class $$WorkoutSetsTableTableManager
                 Value<String?> durationSeconds = const Value.absent(),
                 Value<bool> checked = const Value.absent(),
                 Value<bool> isWarmup = const Value.absent(),
+                Value<bool> isDrop = const Value.absent(),
                 Value<String?> difficulty = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion(
@@ -4464,6 +4529,7 @@ class $$WorkoutSetsTableTableManager
                 durationSeconds: durationSeconds,
                 checked: checked,
                 isWarmup: isWarmup,
+                isDrop: isDrop,
                 difficulty: difficulty,
                 rowid: rowid,
               ),
@@ -4477,6 +4543,7 @@ class $$WorkoutSetsTableTableManager
                 Value<String?> durationSeconds = const Value.absent(),
                 Value<bool> checked = const Value.absent(),
                 Value<bool> isWarmup = const Value.absent(),
+                Value<bool> isDrop = const Value.absent(),
                 Value<String?> difficulty = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => WorkoutSetsCompanion.insert(
@@ -4488,6 +4555,7 @@ class $$WorkoutSetsTableTableManager
                 durationSeconds: durationSeconds,
                 checked: checked,
                 isWarmup: isWarmup,
+                isDrop: isDrop,
                 difficulty: difficulty,
                 rowid: rowid,
               ),

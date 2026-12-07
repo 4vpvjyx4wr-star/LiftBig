@@ -7,6 +7,7 @@ class QuizAnswers {
     this.daysPerWeek,
     this.duration,
     this.equipment,
+    this.focus = const {},
     this.style,
   });
 
@@ -15,6 +16,9 @@ class QuizAnswers {
   final int? daysPerWeek;
   final String? duration;
   final String? equipment;
+
+  /// Body parts to emphasize, from [quizFocusLabels]. Empty means no preference.
+  final Set<String> focus;
   final String? style;
 
   QuizAnswers copyWith({
@@ -23,6 +27,7 @@ class QuizAnswers {
     int? daysPerWeek,
     String? duration,
     String? equipment,
+    Set<String>? focus,
     String? style,
   }) {
     return QuizAnswers(
@@ -31,6 +36,7 @@ class QuizAnswers {
       daysPerWeek: daysPerWeek ?? this.daysPerWeek,
       duration: duration ?? this.duration,
       equipment: equipment ?? this.equipment,
+      focus: focus ?? this.focus,
       style: style ?? this.style,
     );
   }
@@ -54,8 +60,54 @@ const quizGoalLabels = <String, String>{
   'strength': 'Build Strength',
   'size': 'Build Size',
   'weightLoss': 'Lose Weight',
+  'powerlifting': 'Powerlifting',
   'liftBig': 'Lift Big',
 };
+
+const quizFocusLabels = <String, String>{
+  'chest': 'Chest',
+  'back': 'Back',
+  'shoulders': 'Shoulders',
+  'arms': 'Arms',
+  'legs': 'Legs',
+  'glutes': 'Glutes',
+  'abs': 'Abs',
+};
+
+/// Plan tags that count as training each focus. The first tag is the closest fit.
+const _focusPlanTags = <String, List<String>>{
+  'chest': ['Chest', 'Push', 'Bench', 'Upper'],
+  'back': ['Back', 'Pull', 'Deadlift', 'Upper'],
+  'shoulders': ['Shoulders', 'Push', 'Upper'],
+  'arms': ['Arms', 'Upper'],
+  'legs': ['Legs', 'Lower', 'Squat'],
+  'glutes': ['Glutes', 'Legs', 'Lower'],
+  'abs': ['Core'],
+};
+
+/// Library muscle groups that show a workout already trains a focus.
+const _focusMuscles = <String, Set<String>>{
+  'chest': {'chest'},
+  'back': {'back'},
+  'shoulders': {'shoulders'},
+  'arms': {'biceps', 'triceps'},
+  'legs': {'quads', 'hamstrings'},
+  'glutes': {'glutes'},
+  'abs': {'core'},
+};
+
+/// Accessories added for each focus, in the order they are tried.
+const _focusAccessories = <String, List<String>>{
+  'chest': ['cable-fly', 'incline-dumbbell-press'],
+  'back': ['chest-supported-row', 'single-arm-lat-pulldown'],
+  'shoulders': ['cable-lateral-raise', 'rear-delt-fly'],
+  'arms': ['incline-dumbbell-curl', 'overhead-cable-tricep-extension', 'hammer-curl', 'tricep-pushdown'],
+  'legs': ['leg-extension', 'seated-leg-curl'],
+  'glutes': ['hip-thrust', 'glute-kickback'],
+  'abs': ['cable-crunch', 'hanging-knee-raise'],
+};
+
+const quizAddedNote = 'Added for your goals';
 
 const quizDurationLabels = <String, String>{
   'quick': 'Quick duration',
@@ -80,7 +132,10 @@ int scoreQuizEntry(QuizEntry entry, QuizAnswers answers) {
   }
   if (answers.goal != null && entry.goals.contains(answers.goal)) {
     score += 40;
+  } else if (answers.goal == 'powerlifting' && entry.goals.contains('strength')) {
+    score += 20;
   }
+  score += _focusScore(answers.focus, entry.primaryMuscles);
   score += _daysScore(answers.daysPerWeek, entry.days);
   score += _durationScore(answers.duration, entry.duration);
   if (answers.equipment != null &&
@@ -114,6 +169,12 @@ List<String> matchReasons(QuizEntry entry, QuizAnswers answers) {
   if (answers.style != null && entry.styles.contains(answers.style)) {
     reasons.add('Style match');
   }
+  final focused = [
+    for (final focus in answers.focus)
+      if (_focusPlanTags[focus]?.any(entry.primaryMuscles.contains) ?? false)
+        quizFocusLabels[focus] ?? focus,
+  ];
+  if (focused.isNotEmpty) reasons.add('${focused.join(', ')} focus');
   final experience = answers.experience;
   if (experience != null && entry.experienceLevels.contains(experience)) {
     reasons.add(quizExperienceLabels[experience] ?? experience);
@@ -129,6 +190,7 @@ String quizHeadline(QuizAnswers answers) {
       'strength' => 'build strength',
       'size' => 'build muscle',
       'weightLoss' => 'lose weight while keeping muscle',
+      'powerlifting' => 'build your squat, bench, and deadlift',
       'liftBig' => 'lift big with high-volume training',
       _ => goal,
     };
@@ -183,6 +245,106 @@ List<PlanMatch> recommendPlans(List<QuizEntry> catalog, QuizAnswers answers) {
 String _archetype(QuizEntry entry) {
   final style = entry.styles.isEmpty ? '' : entry.styles.first;
   return '$style|${entry.category}|${entry.goalTag}';
+}
+
+int _focusScore(Set<String> focus, List<String> primaryMuscles) {
+  var score = 0;
+  for (final item in focus) {
+    final tags = _focusPlanTags[item] ?? const <String>[];
+    if (tags.isEmpty) continue;
+    if (primaryMuscles.contains(tags.first)) {
+      score += 15;
+    } else if (tags.any(primaryMuscles.contains)) {
+      score += 5;
+    }
+  }
+  return score > 30 ? 30 : score;
+}
+
+/// Adds one or two accessories per focus to the days that already train it.
+///
+/// Each workout gets at most two added lifts, and a lift already in a workout
+/// is never added again. Added lifts carry [quizAddedNote] in their notes.
+List<CatalogWorkout> augmentForFocus(
+  List<CatalogWorkout> workouts,
+  Set<String> focus,
+  List<LibraryLift> library,
+) {
+  if (focus.isEmpty || workouts.isEmpty) return workouts;
+  final byId = {for (final lift in library) lift.id: lift};
+  final added = [for (final _ in workouts) <CatalogLift>[]];
+
+  bool trains(CatalogWorkout workout, Set<String> muscles) => workout.lifts.any((lift) {
+        final groups = byId[lift.libraryId]?.muscleGroups ?? const <String>[];
+        return groups.any(muscles.contains);
+      });
+
+  bool hasLift(int index, String id) =>
+      workouts[index].lifts.any((lift) => lift.libraryId == id) ||
+      added[index].any((lift) => lift.libraryId == id);
+
+  for (final item in quizFocusLabels.keys.where(focus.contains)) {
+    final muscles = _focusMuscles[item] ?? const <String>{};
+    final accessories = _focusAccessories[item] ?? const <String>[];
+    final days = [
+      for (var i = 0; i < workouts.length; i++)
+        if (trains(workouts[i], muscles)) i,
+    ];
+    if (days.isEmpty) {
+      var fewest = 0;
+      for (var i = 1; i < workouts.length; i++) {
+        if (workouts[i].lifts.length < workouts[fewest].lifts.length) fewest = i;
+      }
+      days.add(fewest);
+    }
+    var next = 0;
+    var placed = 0;
+    for (final day in days) {
+      if (placed >= 2) break;
+      if (added[day].length >= 2) continue;
+      while (next < accessories.length && hasLift(day, accessories[next])) {
+        next += 1;
+      }
+      if (next >= accessories.length) break;
+      final lift = byId[accessories[next]];
+      next += 1;
+      if (lift == null) continue;
+      added[day].add(_accessory(lift));
+      placed += 1;
+    }
+  }
+
+  return [
+    for (var i = 0; i < workouts.length; i++)
+      if (added[i].isEmpty)
+        workouts[i]
+      else
+        CatalogWorkout(
+          id: workouts[i].id,
+          name: workouts[i].name,
+          folderId: workouts[i].folderId,
+          notes: workouts[i].notes,
+          lifts: [...workouts[i].lifts, ...added[i]],
+        ),
+  ];
+}
+
+CatalogLift _accessory(LibraryLift lift) {
+  return CatalogLift(
+    name: lift.name,
+    libraryId: lift.id,
+    isCardio: lift.isCardio,
+    isCore: lift.isCore,
+    isCircuit: false,
+    targetDuration: null,
+    sets: const [
+      CatalogSet(reps: '10-15', weight: ''),
+      CatalogSet(reps: '10-15', weight: ''),
+      CatalogSet(reps: '10-15', weight: ''),
+    ],
+    targetRestSeconds: 60,
+    notes: quizAddedNote,
+  );
 }
 
 int _daysScore(int? answer, List<int> targets) {
@@ -266,6 +428,7 @@ String quizFitSentence(QuizEntry entry, QuizAnswers answers) {
     'strength' => 'to get stronger',
     'size' => 'to build muscle',
     'weightLoss' => 'to lose weight while keeping muscle',
+    'powerlifting' => 'a bigger squat, bench, and deadlift',
     'liftBig' => 'to train hard and often',
     _ => null,
   };

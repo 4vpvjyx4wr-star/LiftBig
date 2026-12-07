@@ -347,4 +347,6 @@ Future<void> _open(
   await tester.tap(find.text('Open'));
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 300));
+  // Autofocus opens the Done bar on the frame after the sheet settles.
+  await tester.pump();
 }

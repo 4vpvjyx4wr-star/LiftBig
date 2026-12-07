@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 /// One lift from the Vue exercise catalog. Lift and exercise are the same activity.
@@ -64,7 +65,9 @@ class CatalogLift {
     this.supersetLabel,
     this.supersetOrder,
     this.targetRestSeconds,
+    this.holdSeconds,
     this.preferredSwapLibraryIds = const [],
+    this.notes,
   });
 
   final String name;
@@ -78,14 +81,25 @@ class CatalogLift {
   final String? supersetLabel;
   final int? supersetOrder;
   final int? targetRestSeconds;
+
+  /// Planned seconds for one hold, such as a plank or wall sit.
+  final int? holdSeconds;
   final List<String> preferredSwapLibraryIds;
+
+  /// Coaching notes for this lift, such as RPE or tempo.
+  final String? notes;
 }
 
 class CatalogSet {
-  const CatalogSet({required this.reps, required this.weight});
+  const CatalogSet({
+    required this.reps,
+    required this.weight,
+    this.isDrop = false,
+  });
 
   final String reps;
   final String weight;
+  final bool isDrop;
 }
 
 class PremadePlan {
@@ -205,56 +219,64 @@ class LiftBigCatalog {
     if (raw.trim().isEmpty) {
       throw FormatException('$assetPath is empty.');
     }
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map) {
-      throw FormatException('liftbig_catalog.json must be a JSON object.');
+    // Debug builds and widget tests parse inline. A background isolate never
+    // finishes inside a test's fake async zone.
+    if (kDebugMode) return parseLiftBigCatalog(raw);
+    return compute(parseLiftBigCatalog, raw);
+  }
+}
+
+/// Builds the catalog from the bundled JSON. Runs off the UI isolate in release.
+LiftBigCatalog parseLiftBigCatalog(String raw) {
+  final decoded = jsonDecode(raw);
+  if (decoded is! Map) {
+    throw FormatException('liftbig_catalog.json must be a JSON object.');
+  }
+  final json = Map<String, Object?>.from(decoded);
+  final lifts = [
+    for (final item in json['lifts'] as List)
+      _lift(Map<String, Object?>.from(item as Map)),
+  ];
+  final workouts = [
+    for (final item in json['workouts'] as List)
+      _workout(Map<String, Object?>.from(item as Map), lifts),
+  ];
+  final byFolder = <String, List<CatalogWorkout>>{};
+  final starters = <CatalogWorkout>[];
+  for (final workout in workouts) {
+    final folderId = workout.folderId;
+    if (folderId == null || folderId.isEmpty) {
+      starters.add(workout);
+    } else {
+      byFolder.putIfAbsent(folderId, () => []).add(workout);
     }
-    final json = Map<String, Object?>.from(decoded);
-    final lifts = [
-      for (final item in json['lifts'] as List)
-        _lift(Map<String, Object?>.from(item as Map)),
-    ];
-    final workouts = [
-      for (final item in json['workouts'] as List)
-        _workout(Map<String, Object?>.from(item as Map), lifts),
-    ];
-    final byFolder = <String, List<CatalogWorkout>>{};
-    final starters = <CatalogWorkout>[];
-    for (final workout in workouts) {
-      final folderId = workout.folderId;
-      if (folderId == null || folderId.isEmpty) {
-        starters.add(workout);
-      } else {
-        byFolder.putIfAbsent(folderId, () => []).add(workout);
-      }
-    }
-    final plans = <PremadePlan>[];
-    for (final item in json['folders'] as List) {
-      final map = Map<String, Object?>.from(item as Map);
-      final id = map['id'] as String;
-      final sessions = byFolder[id];
-      if (sessions == null || sessions.isEmpty) continue;
-      plans.add(
-        PremadePlan(
-          id: id,
-          name: map['name'] as String? ?? id,
-          purpose: map['purpose'] as String? ?? '',
-          workouts: sessions,
-        ),
-      );
-    }
-    plans.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final quiz = [
-      for (final item in json['quiz'] as List)
-        _quiz(Map<String, Object?>.from(item as Map)),
-    ];
-    return LiftBigCatalog(
-      lifts: lifts,
-      plans: plans,
-      starterWorkouts: starters,
-      quiz: quiz,
+  }
+  final plans = <PremadePlan>[];
+  for (final item in json['folders'] as List) {
+    final map = Map<String, Object?>.from(item as Map);
+    final id = map['id'] as String;
+    final sessions = byFolder[id];
+    if (sessions == null || sessions.isEmpty) continue;
+    plans.add(
+      PremadePlan(
+        id: id,
+        name: map['name'] as String? ?? id,
+        purpose: map['purpose'] as String? ?? '',
+        workouts: sessions,
+      ),
     );
   }
+  plans.sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  final quiz = [
+    for (final item in json['quiz'] as List)
+      _quiz(Map<String, Object?>.from(item as Map)),
+  ];
+  return LiftBigCatalog(
+    lifts: lifts,
+    plans: plans,
+    starterWorkouts: starters,
+    quiz: quiz,
+  );
 }
 
 LibraryLift _lift(Map<String, Object?> json) {
@@ -290,7 +312,9 @@ CatalogWorkout _workout(Map<String, Object?> json, List<LibraryLift> lifts) {
 
 String _catalogFoldKey(String name) {
   final key = name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '');
-  if (key.length > 3 && key.endsWith('s')) return key.substring(0, key.length - 1);
+  if (key.length > 3 && key.endsWith('s')) {
+    return key.substring(0, key.length - 1);
+  }
   return key;
 }
 
@@ -299,7 +323,8 @@ LibraryLift? _singleFoldMatch(String name, List<LibraryLift> lifts) {
   if (exactKey.isEmpty) return null;
   final exact = [
     for (final lift in lifts)
-      if (lift.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '') == exactKey)
+      if (lift.name.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '') ==
+          exactKey)
         lift,
   ];
   if (exact.length == 1) return exact.single;
@@ -328,15 +353,19 @@ CatalogLift _catalogLift(Map<String, Object?> json, List<LibraryLift> lifts) {
   final folded = _singleFoldMatch(written, lifts);
   final String name;
   final String? libraryId;
-  if (linked != null && _catalogFoldKey(written) == _catalogFoldKey(linked.name)) {
+  if (linked != null &&
+      _catalogFoldKey(written) == _catalogFoldKey(linked.name)) {
     name = linked.name;
     libraryId = linked.id;
-  } else if (linked == null && folded != null && (rawId is! String || rawId.isEmpty)) {
+  } else if (linked == null &&
+      folded != null &&
+      (rawId is! String || rawId.isEmpty)) {
     name = folded.name;
     libraryId = folded.id;
   } else {
     name = written;
-    libraryId = linked?.id ?? (rawId is String && rawId.isNotEmpty ? rawId : null);
+    libraryId =
+        linked?.id ?? (rawId is String && rawId.isNotEmpty ? rawId : null);
   }
   return CatalogLift(
     name: name,
@@ -349,7 +378,9 @@ CatalogLift _catalogLift(Map<String, Object?> json, List<LibraryLift> lifts) {
     supersetLabel: _optionalText(json['supersetLabel']),
     supersetOrder: _optionalInt(json['supersetOrder']),
     targetRestSeconds: _optionalInt(json['targetRestSeconds']),
+    holdSeconds: _optionalInt(json['holdSeconds']),
     preferredSwapLibraryIds: _strings(json['preferredSwapLibraryIds']),
+    notes: _optionalText(json['notes']),
     sets: [
       for (final item in (json['sets'] as List? ?? const []))
         _catalogSet(Map<String, Object?>.from(item as Map)),
@@ -361,6 +392,7 @@ CatalogSet _catalogSet(Map<String, Object?> json) {
   return CatalogSet(
     reps: json['reps'] as String? ?? '',
     weight: json['weight'] as String? ?? '',
+    isDrop: json['isDrop'] == true,
   );
 }
 
@@ -368,10 +400,7 @@ List<int> _quizDays(Object? raw) {
   if (raw is int) return [raw];
   if (raw is num) return [raw.round()];
   if (raw is! List) return const [];
-  return [
-    for (final day in raw)
-      day is int ? day : int.tryParse('$day') ?? 0,
-  ];
+  return [for (final day in raw) day is int ? day : int.tryParse('$day') ?? 0];
 }
 
 QuizEntry _quiz(Map<String, Object?> json) {
@@ -426,8 +455,8 @@ const muscleGroupLabels = <String, String>{
   'quads': 'Quads',
   'hamstrings': 'Hamstrings',
   'glutes': 'Glutes',
+  'adductors': 'Adductors',
   'calves': 'Calves',
   'core': 'Core',
   'forearms': 'Forearms',
 };
-

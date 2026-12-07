@@ -187,8 +187,16 @@ List<JournalExercise> cloneExercisesForCopy(List<JournalExercise> source) {
             JournalSet(
               id: newId(),
               sortOrder: index,
-              reps: exercise.isCircuit ? exercise.sets[index].reps : '',
-              weight: exercise.isCircuit ? exercise.sets[index].weight : '',
+              reps: exercise.isCircuit || exercise.sets[index].isDrop
+                  ? exercise.sets[index].reps
+                  : '',
+              weight: exercise.isCircuit || exercise.sets[index].isDrop
+                  ? exercise.sets[index].weight
+                  : '',
+              durationSeconds: exercise.isCircuit
+                  ? exercise.sets[index].durationSeconds
+                  : null,
+              isDrop: exercise.sets[index].isDrop,
             ),
         ],
       ),
@@ -302,11 +310,16 @@ List<JournalExercise> swapSupersetPairOrder(
   return next;
 }
 
-String? supersetBadge(JournalExercise exercise) {
+String? supersetBadge(JournalExercise exercise, {int groupSize = 0}) {
   final label = exercise.supersetLabel?.trim();
   if (label == null || label.isEmpty) return null;
+  final giant = groupSize >= 3 || (exercise.supersetOrder ?? 0) >= 3;
+  if (giant) return 'Giant set $label';
   final order = exercise.supersetOrder;
-  if (order == 1 || order == 2) return 'Superset $label · $order/2';
+  if (order == 1 || order == 2) {
+    final total = groupSize >= 2 ? groupSize : 2;
+    return 'Superset $label · $order/$total';
+  }
   return 'Superset $label';
 }
 

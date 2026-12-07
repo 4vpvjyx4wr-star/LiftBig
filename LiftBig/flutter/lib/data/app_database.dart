@@ -24,7 +24,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -47,6 +47,9 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 5) {
         await migrator.createTable(deletedDays);
+      }
+      if (from < 6) {
+        await migrator.addColumn(workoutSets, workoutSets.isDrop);
       }
     },
     beforeOpen: (details) async {

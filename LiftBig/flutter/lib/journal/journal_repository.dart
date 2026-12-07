@@ -21,6 +21,7 @@ import 'app_settings.dart';
 import 'lift_name_convergence.dart';
 import 'logged_day.dart';
 import 'progressive_overload.dart';
+import 'set_prescription.dart';
 import 'warmup_prescription.dart';
 import '../companion/watch_session.dart';
 /// A note saved on an earlier day for the same lift.
@@ -73,6 +74,7 @@ abstract final class SettingKeys {
   static const machineStartHackSquatLb = 'machine_start_lb_hack_squat';
   static const favoritePlanIds = 'favorite_plan_ids';
   static const colorThemeId = 'color_theme_id';
+  static const pastePromptOptions = 'paste_prompt_options';
   static const welcomeDismissed = 'welcome_dismissed';
 }
 
@@ -398,6 +400,7 @@ class JournalRepository {
     String? supersetLabel,
     int? supersetOrder,
     int? targetRestSeconds,
+    String? targetTimeSeconds,
     List<String> preferredSwapLibraryIds = const [],
   }) async {
     final trimmed = name.trim();
@@ -465,6 +468,7 @@ class JournalRepository {
               targetRestSeconds: Value(
                 targetRestSeconds != null && targetRestSeconds > 0 ? targetRestSeconds : null,
               ),
+              targetTimeSeconds: Value(_blankToNull(targetTimeSeconds)),
             ),
           );
       final usedSetIds = <String>{};
@@ -495,6 +499,7 @@ class JournalRepository {
                 durationSeconds: Value(set.durationSeconds),
                 checked: Value(set.checked),
                 isWarmup: Value(set.isWarmup),
+                isDrop: Value(set.isDrop),
                 difficulty: Value(canonicalSetDifficulty(set.difficulty)),
               ),
             );
@@ -537,6 +542,7 @@ class JournalRepository {
                 durationSeconds: sets[index].durationSeconds,
                 checked: sets[index].checked,
                 isWarmup: sets[index].isWarmup,
+                isDrop: sets[index].isDrop,
                 difficulty: sets[index].difficulty,
               ),
           ],
@@ -582,7 +588,7 @@ class JournalRepository {
 
   /// Append a set. When auto-fill is on, weight and reps come from prior
   /// working sets for that lift. Warmups are not part of that prediction.
-  Future<JournalSet> addSet(String exerciseId) async {
+  Future<JournalSet> addSet(String exerciseId, {bool isDrop = false}) async {
     if (exerciseId.isEmpty) {
       throw ArgumentError('Exercise is required.');
     }
@@ -619,8 +625,20 @@ class JournalRepository {
       final id = newId();
       final ordered = [...existing]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       final previous = ordered.isEmpty ? null : ordered.last;
-      final reps = previous != null ? previous.reps : '';
-      final weight = previous != null ? previous.weight : (fill?.weight ?? '');
+      var reps = previous != null ? previous.reps : '';
+      var weight = previous != null ? previous.weight : (fill?.weight ?? '');
+      if (isDrop && !stillThere.isCircuit) {
+        // A drop is lighter than the set before it, and its reps are logged fresh.
+        final lighter = lighterDropWeight(weight);
+        if (lighter.isNotEmpty) weight = lighter;
+        reps = '';
+      }
+      var duration = previous?.durationSeconds;
+      if (stillThere.isCircuit) {
+        if (reps.trim().isEmpty) reps = stillThere.targetReps ?? '';
+        if (weight.trim().isEmpty) weight = stillThere.targetWeight ?? '';
+        duration ??= stillThere.targetTimeSeconds;
+      }
       await db.into(db.workoutSets).insert(
         WorkoutSetsCompanion.insert(
           id: id,
@@ -628,10 +646,19 @@ class JournalRepository {
           sortOrder: sortOrder,
           reps: Value(reps),
           weight: Value(weight),
+          durationSeconds: Value(duration),
+          isDrop: Value(isDrop),
         ),
       );
       await _touchDay(stillThere.dateKey);
-      return JournalSet(id: id, sortOrder: sortOrder, reps: reps, weight: weight);
+      return JournalSet(
+        id: id,
+        sortOrder: sortOrder,
+        reps: reps,
+        weight: weight,
+        durationSeconds: duration,
+        isDrop: isDrop,
+      );
     });
   }
 
@@ -1339,6 +1366,7 @@ class JournalRepository {
             durationSeconds: Value(set.durationSeconds),
             checked: Value(set.checked),
             isWarmup: Value(set.isWarmup),
+            isDrop: Value(set.isDrop),
             difficulty: Value(canonicalSetDifficulty(set.difficulty)),
           ),
         );
@@ -1511,6 +1539,13 @@ class JournalRepository {
 
   Future<void> setPrescribeWarmupEnabled(bool enabled) {
     return _putSynced(SettingKeys.prescribeWarmup, enabled ? 'true' : 'false');
+  }
+
+  /// JSON for the paste prompt builder choices. Null until the lifter picks one.
+  Future<String?> pastePromptOptionsJson() => _get(SettingKeys.pastePromptOptions);
+
+  Future<void> setPastePromptOptionsJson(String json) {
+    return _put(SettingKeys.pastePromptOptions, json);
   }
 
   /// On unless the stored value is the word `false`.
@@ -1729,6 +1764,9 @@ class JournalRepository {
     required String? targetWeight,
     required int setCount,
     bool writeTargetWeight = true,
+    bool overwriteSets = false,
+    bool writeTargetTime = false,
+    String? targetTimeSeconds,
   }) async {
     if (exerciseId.isEmpty) throw ArgumentError('Exercise is required.');
     final count = setCount.clamp(0, 30);
@@ -1765,6 +1803,9 @@ class JournalRepository {
           prescribedSetCount: snapshotMissing
               ? Value(sets.length)
               : const Value.absent(),
+          targetTimeSeconds: writeTargetTime
+              ? Value(_blankToNull(targetTimeSeconds))
+              : const Value.absent(),
         ),
       );
       await _matchSetCount(
@@ -1778,6 +1819,20 @@ class JournalRepository {
         db.workoutSets,
       )..where((row) => row.exerciseId.equals(exerciseId))).get();
       for (final set in refreshed) {
+        if (overwriteSets) {
+          await (db.update(
+            db.workoutSets,
+          )..where((row) => row.id.equals(set.id))).write(
+            WorkoutSetsCompanion(
+              reps: Value(goalReps),
+              weight: writeTargetWeight ? Value(goalWeight) : const Value.absent(),
+              durationSeconds: writeTargetTime
+                  ? Value(_blankToNull(targetTimeSeconds))
+                  : const Value.absent(),
+            ),
+          );
+          continue;
+        }
         if (set.checked) continue;
         final replaceReps = _replaceEmptyRepField(set.reps, goalReps);
         if (!replaceReps && !writeTargetWeight) continue;
@@ -1792,6 +1847,70 @@ class JournalRepository {
           ),
         );
       }
+      await _touchDay(exercise.dateKey);
+    });
+  }
+
+  /// Marks or clears the circuit flag. Consecutive circuit lifts are one block.
+  Future<void> setExerciseCircuit(String exerciseId, bool isCircuit) async {
+    if (exerciseId.isEmpty) return;
+    final exercise = await (db.select(
+      db.exercises,
+    )..where((row) => row.id.equals(exerciseId))).getSingleOrNull();
+    if (exercise == null) return;
+    await (db.update(db.exercises)..where((row) => row.id.equals(exerciseId)))
+        .write(ExercisesCompanion(isCircuit: Value(isCircuit)));
+    await _touchDay(exercise.dateKey);
+  }
+
+  /// Replaces unchecked working sets with [sets]. Warmups and checked sets stay.
+  Future<void> replaceWorkingSets({
+    required String exerciseId,
+    required List<({String reps, String weight, bool isDrop})> sets,
+    String? targetReps,
+    String? targetWeight,
+  }) async {
+    if (exerciseId.isEmpty) throw ArgumentError('Exercise is required.');
+    await db.transaction(() async {
+      final exercise = await (db.select(
+        db.exercises,
+      )..where((row) => row.id.equals(exerciseId))).getSingleOrNull();
+      if (exercise == null) throw ArgumentError('Exercise not found.');
+      final existing = await (db.select(
+        db.workoutSets,
+      )..where((row) => row.exerciseId.equals(exerciseId))).get();
+      final open = [
+        for (final set in existing)
+          if (!set.isWarmup && !set.checked) set,
+      ];
+      for (final set in open) {
+        await (db.delete(db.workoutSets)..where((row) => row.id.equals(set.id))).go();
+      }
+      final kept = [
+        for (final set in existing)
+          if (set.isWarmup || set.checked) set,
+      ]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+      var order = kept.isEmpty ? 0 : kept.last.sortOrder + 1;
+      for (final set in sets) {
+        await db.into(db.workoutSets).insert(
+          WorkoutSetsCompanion.insert(
+            id: newId(),
+            exerciseId: exerciseId,
+            sortOrder: order,
+            reps: Value(set.reps),
+            weight: Value(set.weight),
+            isDrop: Value(set.isDrop),
+          ),
+        );
+        order += 1;
+      }
+      await (db.update(db.exercises)..where((row) => row.id.equals(exerciseId)))
+          .write(
+        ExercisesCompanion(
+          targetReps: Value(_blankToNull(targetReps)),
+          targetWeight: Value(_blankToNull(targetWeight)),
+        ),
+      );
       await _touchDay(exercise.dateKey);
     });
   }
@@ -1860,6 +1979,8 @@ class JournalRepository {
               weight: Value(set.weight),
               checked: Value(set.checked),
               isWarmup: Value(set.isWarmup),
+              isDrop: Value(set.isDrop),
+              durationSeconds: Value(set.durationSeconds),
             ),
           );
         }
@@ -2381,6 +2502,7 @@ class JournalRepository {
                   durationSeconds: set.durationSeconds,
                   checked: set.checked,
                   isWarmup: set.isWarmup,
+                  isDrop: set.isDrop,
                   difficulty: canonicalSetDifficulty(set.difficulty),
                 ),
             ],

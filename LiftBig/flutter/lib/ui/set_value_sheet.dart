@@ -403,6 +403,7 @@ class _SetValueSheetState extends State<_SetValueSheet> {
                   },
                   onSubmitted: (_) =>
                       FocusManager.instance.primaryFocus?.unfocus(),
+                  onTap: scheduleRevealFocusedField,
                 ),
               ),
               if (repsSheet)
@@ -753,17 +754,25 @@ class _RepTickPainter extends CustomPainter {
 Future<int?> showRestDurationDialog(
   BuildContext context, {
   required int initialSeconds,
+  String title = 'Rest Timer',
 }) {
   return showLiftBigSheet<int>(
     context,
-    builder: (context) => _RestDurationSheet(initialSeconds: initialSeconds),
+    builder: (context) => _RestDurationSheet(
+      initialSeconds: initialSeconds,
+      title: title,
+    ),
   );
 }
 
 class _RestDurationSheet extends StatefulWidget {
-  const _RestDurationSheet({required this.initialSeconds});
+  const _RestDurationSheet({
+    required this.initialSeconds,
+    required this.title,
+  });
 
   final int initialSeconds;
+  final String title;
 
   @override
   State<_RestDurationSheet> createState() => _RestDurationSheetState();
@@ -834,9 +843,9 @@ class _RestDurationSheetState extends State<_RestDurationSheet> {
         shrinkWrap: false,
         padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + bottom),
         children: [
-          const Text(
-            'Rest Timer',
-            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+          Text(
+            widget.title,
+            style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           Text(
@@ -850,6 +859,7 @@ class _RestDurationSheetState extends State<_RestDurationSheet> {
             textInputAction: TextInputAction.done,
             textAlign: TextAlign.center,
             decoration: const InputDecoration(hintText: 'Seconds'),
+            onTap: scheduleRevealFocusedField,
             onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
             onChanged: (value) {
               final parsed = int.tryParse(value.trim());

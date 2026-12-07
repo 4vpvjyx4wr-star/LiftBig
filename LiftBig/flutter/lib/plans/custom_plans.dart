@@ -181,6 +181,8 @@ CatalogLift _templateLift(Map<String, Object?> json) {
     supersetLabel: _optionalPlanText(json['supersetLabel']),
     supersetOrder: _optionalPlanInt(json['supersetOrder']),
     targetRestSeconds: _optionalPlanInt(json['targetRestSeconds']),
+    holdSeconds: _optionalPlanInt(json['holdSeconds']),
+    notes: _optionalPlanText(json['notes']),
     preferredSwapLibraryIds: _stringList(json['preferredSwapLibraryIds']),
     sets: [
       for (final item in setsRaw)
@@ -216,7 +218,23 @@ CatalogSet _templateSet(Map<String, Object?> json) {
   return CatalogSet(
     reps: reps is String ? reps : '${reps ?? ''}',
     weight: weight is String ? weight : '${weight ?? ''}',
+    isDrop: json['isDrop'] == true,
   );
+}
+
+/// One programmed set. A pyramid or drop set needs its own reps and weight.
+class BuiltPlanSet {
+  const BuiltPlanSet({
+    this.reps = '',
+    this.weight = '',
+    this.isDrop = false,
+    this.holdSeconds,
+  });
+
+  final String reps;
+  final String weight;
+  final bool isDrop;
+  final int? holdSeconds;
 }
 
 const defaultBuiltSetCount = 3;
@@ -233,6 +251,11 @@ class BuiltPlanExercise {
     this.supersetGroupId,
     this.supersetLabel,
     this.supersetOrder,
+    this.targetRestSeconds,
+    this.holdSeconds,
+    this.isCircuit = false,
+    this.prescribedSets,
+    this.notes,
   });
 
   final LibraryLift? lift;
@@ -243,11 +266,36 @@ class BuiltPlanExercise {
   final String? supersetGroupId;
   final String? supersetLabel;
   final int? supersetOrder;
+  final int? targetRestSeconds;
+  final int? holdSeconds;
+  final bool isCircuit;
+  final List<BuiltPlanSet>? prescribedSets;
+
+  /// Coaching notes for this lift, such as RPE or tempo.
+  final String? notes;
 
   String get name {
     final written = customName?.trim() ?? '';
     if (lift == null) return written.isEmpty ? 'Lift' : written;
     return lift!.name;
+  }
+
+  BuiltPlanExercise copyWith({int? supersetOrder, bool clearSuperset = false}) {
+    return BuiltPlanExercise(
+      lift: lift,
+      customName: customName,
+      setCount: setCount,
+      targetReps: targetReps,
+      targetWeight: targetWeight,
+      supersetGroupId: clearSuperset ? null : supersetGroupId,
+      supersetLabel: clearSuperset ? null : supersetLabel,
+      supersetOrder: clearSuperset ? null : (supersetOrder ?? this.supersetOrder),
+      targetRestSeconds: targetRestSeconds,
+      holdSeconds: holdSeconds,
+      isCircuit: isCircuit,
+      prescribedSets: prescribedSets,
+      notes: notes,
+    );
   }
 }
 
@@ -256,9 +304,13 @@ class BuiltPlanWorkout {
     required this.name,
     this.lifts = const [],
     this.exercises = const [],
+    this.notes = '',
   });
 
   final String name;
+
+  /// Coaching notes for the whole workout.
+  final String notes;
 
   /// Lifts that use the default set count and target reps.
   /// Ignored when [exercises] is not empty.
@@ -298,13 +350,14 @@ String? appendBuiltPlanToTemplatesJson({
 }) {
   final name = planName.trim();
   if (name.isEmpty) return null;
-  final sessions = <({String name, List<BuiltPlanExercise> exercises})>[];
+  final sessions = <({String name, String notes, List<BuiltPlanExercise> exercises})>[];
   for (final workout in workouts) {
     final exercises = _prescribedExercises(workout);
     if (exercises.isEmpty) continue;
     final workoutName = workout.name.trim();
     sessions.add((
       name: workoutName.isEmpty ? 'Workout' : workoutName,
+      notes: workout.notes.trim(),
       exercises: exercises,
     ));
   }
@@ -331,7 +384,7 @@ String? appendBuiltPlanToTemplatesJson({
       'id': createId(),
       'name': session.name,
       'folderId': planId,
-      'notes': '',
+      'notes': session.notes,
       'exercises': [
         for (final exercise in session.exercises) _builtExerciseJson(exercise),
       ],
@@ -347,17 +400,38 @@ Map<String, Object?> _builtExerciseJson(BuiltPlanExercise exercise) {
     'libraryId': exercise.lift?.id,
     'isCardio': exercise.lift?.isCardio ?? false,
     'isCore': exercise.lift?.isCore ?? false,
-    'isCircuit': false,
+    'isCircuit': exercise.isCircuit,
+    if (exercise.notes?.trim().isNotEmpty == true) 'notes': exercise.notes!.trim(),
     if (group != null && group.isNotEmpty) 'supersetGroupId': group,
     if (exercise.supersetLabel?.trim().isNotEmpty == true)
       'supersetLabel': exercise.supersetLabel!.trim(),
     if (exercise.supersetOrder != null) 'supersetOrder': exercise.supersetOrder,
+    if (exercise.targetRestSeconds != null && exercise.targetRestSeconds! > 0)
+      'targetRestSeconds': exercise.targetRestSeconds,
+    if (exercise.holdSeconds != null && exercise.holdSeconds! > 0)
+      'holdSeconds': exercise.holdSeconds,
     'sets': [
-      for (var set = 0; set < _builtSetCount(exercise.setCount); set++)
-        {
-          'targetReps': _builtTargetReps(exercise.targetReps),
-          'targetWeight': exercise.targetWeight.trim(),
-        },
+      if (exercise.prescribedSets != null)
+        for (final set in exercise.prescribedSets!)
+          {
+            'targetReps': set.holdSeconds != null && set.holdSeconds! > 0
+                ? ''
+                : set.reps.trim(),
+            'targetWeight': set.weight.trim(),
+            if (set.isDrop) 'isDrop': true,
+            if (set.holdSeconds != null && set.holdSeconds! > 0)
+              'durationSeconds': '${set.holdSeconds}',
+          }
+      else
+        for (var set = 0; set < _builtSetCount(exercise.setCount); set++)
+          {
+            'targetReps': exercise.holdSeconds != null && exercise.holdSeconds! > 0
+                ? ''
+                : _builtTargetReps(exercise.targetReps),
+            'targetWeight': exercise.targetWeight.trim(),
+            if (exercise.holdSeconds != null && exercise.holdSeconds! > 0)
+              'durationSeconds': '${exercise.holdSeconds}',
+          },
     ],
   };
 }

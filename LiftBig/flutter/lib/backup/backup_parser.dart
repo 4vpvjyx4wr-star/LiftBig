@@ -314,6 +314,7 @@ List<JournalSet> _parseSets(List<Object?> raw) {
                 : null),
         checked: map['checked'] == true,
         isWarmup: map['isWarmup'] == true,
+        isDrop: map['isDrop'] == true,
         difficulty: canonicalSetDifficulty(map['difficulty']),
       ),
     );

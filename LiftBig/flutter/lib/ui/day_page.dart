@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
+import '../catalog/lift_search.dart';
 import '../catalog/liftbig_catalog.dart';
 import '../companion/companion_bridge.dart';
 import '../companion/watch_session.dart';
@@ -30,11 +31,13 @@ import 'clear_day.dart';
 import 'day_transfer.dart';
 import 'one_rep_max_calculator_page.dart';
 import 'plate_calculator_page.dart';
+import 'pyramid_sheet.dart';
 import 'rest_timer_scope.dart';
 import 'machine_plates_hint.dart';
 import 'exercise_info_sheet.dart';
 import 'keyboard_dismiss.dart';
 import 'liftbig_sheet.dart';
+import 'motion.dart';
 import 'rest_timer_banner.dart';
 import 'rest_timer_tile.dart';
 import 'set_value_sheet.dart';
@@ -147,7 +150,8 @@ class _DayPageState extends State<DayPage> {
       unlockStore: JournalTesterUnlockStore(widget.journal),
     );
     _companion.addListener(_onCompanionMessage);
-    _load(syncHealth: true);
+    _addNameFocus.addListener(_onAddNameFocus);
+    _load(syncHealth: false);
     _loadCatalog();
   }
 
@@ -192,8 +196,23 @@ class _DayPageState extends State<DayPage> {
     });
   }
 
+  Object? _restShape;
+
+  /// The countdown widgets listen to every tick themselves. The page only
+  /// rebuilds when the bar appears, hides, pauses, or moves to another lift.
   void _onRestTimerChanged() {
+    final rest = _restTimer;
+    final shape = rest == null
+        ? null
+        : (rest.isActive, rest.showsAnchored, rest.isRunning, rest.snapshot.exerciseId);
+    if (shape == _restShape) return;
+    _restShape = shape;
     if (mounted) setState(() {});
+  }
+
+  void _onAddNameFocus() {
+    if (!_addNameFocus.hasFocus) return;
+    scheduleRevealFocusedField();
   }
 
   @override
@@ -206,6 +225,7 @@ class _DayPageState extends State<DayPage> {
     _dayNotes.dispose();
     _workoutNameFocus.dispose();
     _dayNotesFocus.dispose();
+    _addNameFocus.removeListener(_onAddNameFocus);
     _addNameFocus.dispose();
     _logScroll.dispose();
     _bodyWeight.dispose();
@@ -694,39 +714,44 @@ class _DayPageState extends State<DayPage> {
         setWorkoutNotes: true,
       );
       final prescribeWarmup = await widget.journal.prescribeWarmupEnabled();
+      final groupIds = freshSupersetIds(pick.workout.lifts);
       for (final lift in pick.workout.lifts) {
-        final prescribed = prescriptionFromCatalogSets([
-          for (final set in lift.sets) (reps: set.reps, weight: set.weight),
-        ]);
+        final logged = loggedPlanFromLift(lift);
+        final hold = lift.holdSeconds;
+        final duration = hold != null && hold > 0 ? '$hold' : null;
         await widget.journal.addExercise(
           dateKey: widget.dateKey,
           name: lift.name,
+          notes: lift.notes,
           libraryId: lift.libraryId,
           isCardio: lift.isCardio,
           isCore: lift.isCore,
           isCircuit: lift.isCircuit,
           prescribeWarmup: prescribeWarmup,
-          targetReps: prescribed.targetReps,
-          targetWeight: prescribed.targetWeight,
-          supersetGroupId: lift.supersetGroupId,
+          targetReps: duration == null ? logged.targetReps : null,
+          targetWeight: logged.targetWeight,
+          targetTimeSeconds: duration,
+          supersetGroupId: groupIds[lift.supersetGroupId],
           supersetLabel: lift.supersetLabel,
           supersetOrder: lift.supersetOrder,
           targetRestSeconds: lift.targetRestSeconds,
           preferredSwapLibraryIds: lift.preferredSwapLibraryIds,
           sets: [
-            for (var i = 0; i < prescribed.sets.length; i++)
+            for (var i = 0; i < logged.sets.length; i++)
               JournalSet(
                 id: '',
                 sortOrder: i,
-                reps: prescribed.sets[i].reps,
-                weight: prescribed.sets[i].weight,
+                reps: logged.sets[i].reps,
+                weight: logged.sets[i].weight,
+                isDrop: logged.sets[i].isDrop,
+                durationSeconds: duration,
               ),
           ],
         );
       }
       if (!mounted) return;
       _snack('${pick.workout.name} added.');
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     } finally {
@@ -743,7 +768,7 @@ class _DayPageState extends State<DayPage> {
       FocusManager.instance.primaryFocus?.unfocus();
       _workoutName.text = '';
       _dayNotes.text = '';
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -772,7 +797,7 @@ class _DayPageState extends State<DayPage> {
       _snack('This day already has exercises.');
       return;
     }
-    await _load(syncHealth: true);
+    await _load(syncHealth: false);
   }
 
   Future<void> _setChecked(
@@ -800,7 +825,7 @@ class _DayPageState extends State<DayPage> {
       return;
     }
     if (!mounted) return;
-    await _load(syncHealth: true);
+    await _load(syncHealth: false);
     if (!mounted) return;
     if (!checked && set.checked && _startTimerOnDone) {
       final rest = _restTimer;
@@ -845,7 +870,7 @@ class _DayPageState extends State<DayPage> {
     if (picked == null || !mounted) return;
     try {
       await widget.journal.setChosenRestSeconds(widget.dateKey, picked);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -886,7 +911,7 @@ class _DayPageState extends State<DayPage> {
   }
 
   Future<void> _finishWorkout() async {
-    await _healthSync.syncDay(widget.dateKey, honorToggle: false);
+    await _healthSync.syncDay(widget.dateKey);
     if (!mounted) return;
     final navigator = Navigator.of(context);
     if (navigator.canPop()) {
@@ -904,7 +929,7 @@ class _DayPageState extends State<DayPage> {
       if (message.activeKcal != null) {
         await widget.journal.setHealthEnergyKcal(widget.dateKey, message.activeKcal);
       } else {
-        await _healthSync.syncDay(widget.dateKey, honorToggle: false);
+        await _healthSync.syncDay(widget.dateKey);
       }
       if (!mounted) return;
       await _load();
@@ -924,7 +949,7 @@ class _DayPageState extends State<DayPage> {
     }
     final completed = await widget.journal.persistCompanionMessage(message);
     if (!mounted) return;
-    await _load(syncHealth: true);
+    await _load(syncHealth: false);
     if (!mounted || !completed || !_startTimerOnDone) return;
     final seconds = message.restSeconds ?? _day?.chosenRestSeconds ?? _averageRest;
     final exercise = _day?.exercises
@@ -939,53 +964,120 @@ class _DayPageState extends State<DayPage> {
 
   Future<void> _editGoal(JournalExercise exercise) async {
     final exercises = _day?.exercises ?? const <JournalExercise>[];
-    final editGoal = !exercise.isCardio && !exercise.isCircuit;
+    final editGoal = !exercise.isCardio;
+    final index = exercises.indexWhere((item) => item.id == exercise.id);
     final showLinkWithNext = _canLinkExerciseWithNext(exercise, exercises);
     final showLinkWithPartner =
         _linkPartnersFor(exercise, exercises).isNotEmpty;
     if (!editGoal && !showLinkWithNext && !showLinkWithPartner) return;
-    final result = await showDialog<_GoalEdit>(
-      context: context,
+    final result = await showLiftBigSheet<_GoalEdit>(
+      context,
       builder: (context) => _GoalEditDialog(
         exercise: exercise,
         unit: _weightUnit,
         editGoal: editGoal,
         showLinkWithNext: showLinkWithNext,
         showLinkWithPartner: showLinkWithPartner,
+        canCircuitWithPrevious: index > 0,
       ),
     );
     if (result == null || !mounted) return;
-    if (result.linkNext) {
-      await _linkWithNext(exercise);
-      return;
-    }
-    if (result.linkPartner) {
-      await _linkWithPartner(exercise);
-      return;
-    }
     try {
-      if (result.revert) {
-        await widget.journal.revertExerciseGoal(exercise.id);
-      } else {
-        final stored = displayToStoredLbsString(result.weight, _weightUnit);
-        await widget.journal.updateExerciseGoal(
-          exerciseId: exercise.id,
-          targetReps: result.reps,
-          targetWeight: stored ?? result.weight,
-          setCount: result.setCount,
-        );
+      switch (result.action) {
+        case _GoalAction.linkNext:
+          await _linkWithNext(exercise);
+        case _GoalAction.linkPartner:
+          await _linkWithPartner(exercise);
+        case _GoalAction.revert:
+          await widget.journal.revertExerciseGoal(exercise.id);
+          await _load(syncHealth: false);
+        case _GoalAction.addDrop:
+          await widget.journal.addSet(exercise.id, isDrop: true);
+          await _load(syncHealth: false);
+        case _GoalAction.pyramid:
+          await _applyPyramid(exercise);
+        case _GoalAction.circuitWithPrevious:
+          if (index > 0) {
+            await widget.journal.setExerciseCircuit(exercises[index - 1].id, true);
+            await widget.journal.setExerciseCircuit(exercise.id, true);
+            await _load(syncHealth: false);
+          }
+        case _GoalAction.removeCircuit:
+          await widget.journal.setExerciseCircuit(exercise.id, false);
+          await _load(syncHealth: false);
+        case _GoalAction.save:
+          final stored = displayToStoredLbsString(result.weight, _weightUnit);
+          final hold = (exercise.targetTimeSeconds ?? '').trim().isNotEmpty ||
+              exercise.isCircuit;
+          await widget.journal.updateExerciseGoal(
+            exerciseId: exercise.id,
+            targetReps: result.reps,
+            targetWeight: stored ?? result.weight,
+            setCount: result.setCount,
+            overwriteSets: exercise.isCircuit,
+            writeTargetTime: hold,
+            targetTimeSeconds: result.seconds,
+          );
+          await _load(syncHealth: false);
       }
-      await _load(syncHealth: true);
     } catch (error) {
       if (mounted) _snack('$error');
     }
+  }
+
+  Future<void> _applyPyramid(JournalExercise exercise) async {
+    final choice = await showPyramidSheet(context);
+    if (choice == null || !mounted) return;
+    final stored = (exercise.targetWeight ?? '').trim();
+    final working = [
+      for (final set in exercise.sets)
+        if (!set.isWarmup && !set.isDrop) set,
+    ];
+    final goalRungs = ladderGoalRungs(exercise.targetReps);
+    final baseStored = pyramidBaseWeight(
+      [
+        for (var i = 0; i < working.length; i++)
+          (
+            reps: goalRungs != null && i < goalRungs.length
+                ? goalRungs[i]
+                : working[i].reps,
+            weight: working[i].weight,
+          ),
+      ],
+      fallback: stored,
+    );
+    final baseDisplay = baseStored.isEmpty
+        ? ''
+        : storedLbsToDisplay(baseStored, _weightUnit);
+    final displayWeights = pyramidWeights(
+      reps: choice.reps,
+      baseWeight: baseDisplay,
+      weightRises: choice.weightRises,
+      step: choice.step,
+    );
+    final rows = [
+      for (var i = 0; i < choice.reps.length; i++)
+        (
+          reps: '',
+          weight: displayToStoredLbsString(displayWeights[i], _weightUnit) ?? '',
+          isDrop: false,
+        ),
+    ];
+    await widget.journal.replaceWorkingSets(
+      exerciseId: exercise.id,
+      sets: rows,
+      targetReps: choice.reps.join(', '),
+      targetWeight: rows.isEmpty ? stored : rows.first.weight,
+    );
+    if (!mounted) return;
+    await _load(syncHealth: false);
   }
 
   Future<void> _onMenu(String action) async {
     switch (action) {
       case 'settings':
         await widget.onOpenSettings?.call();
-        if (mounted) await _load(syncHealth: true);
+        if (mounted) await _load(syncHealth: false);
       case 'calculator':
         await Navigator.of(context).push(
           MaterialPageRoute<void>(builder: (_) => const BasicCalculatorPage()),
@@ -1035,7 +1127,14 @@ class _DayPageState extends State<DayPage> {
     _addNameFocus.unfocus();
     _addNameFocus.canRequestFocus = false;
     try {
-      await showAddExerciseSheet(context, onAddNamed: _addNamed);
+      await showAddExerciseSheet(
+        context,
+        onAddNamed: _addNamed,
+        dayLifts: [
+          for (final exercise in _day?.exercises ?? const <JournalExercise>[])
+            DayLiftHint(name: exercise.name, libraryId: exercise.libraryId),
+        ],
+      );
     } finally {
       _addNameFocus.canRequestFocus = true;
       if (mounted) _addNameFocus.unfocus();
@@ -1075,7 +1174,7 @@ class _DayPageState extends State<DayPage> {
     if (picked == null || !mounted) return;
     try {
       await widget.journal.updateTargetRestSeconds(exercise.id, picked);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1138,6 +1237,7 @@ class _DayPageState extends State<DayPage> {
     final goal = goalRepsForSet(
       targetReps: exercise.targetReps,
       storedReps: set.reps,
+      workingIndex: _workingIndex(exercise.sets, set),
     );
     final openingCount = repSheetOpeningCount(
       loggedReps: field.isNotEmpty ? field : set.reps,
@@ -1197,7 +1297,7 @@ class _DayPageState extends State<DayPage> {
       return;
     }
     if (!mounted) return;
-    await _load(syncHealth: true);
+    await _load(syncHealth: false);
   }
 
   Future<void> _setWarmup(JournalSet set, bool warmup) async {
@@ -1211,13 +1311,29 @@ class _DayPageState extends State<DayPage> {
       return;
     }
     if (!mounted) return;
-    await _load(syncHealth: true);
+    await _load(syncHealth: false);
   }
 
   Future<void> _addSet(String exerciseId) async {
     try {
-      await widget.journal.addSet(exerciseId);
-      await _load(syncHealth: true);
+      final exercises = _day?.exercises ?? const <JournalExercise>[];
+      final index = exercises.indexWhere((item) => item.id == exerciseId);
+      if (index >= 0 && exercises[index].isCircuit) {
+        var start = index;
+        while (start > 0 && exercises[start - 1].isCircuit) {
+          start -= 1;
+        }
+        var end = index;
+        while (end + 1 < exercises.length && exercises[end + 1].isCircuit) {
+          end += 1;
+        }
+        for (var station = start; station <= end; station++) {
+          await widget.journal.addSet(exercises[station].id);
+        }
+      } else {
+        await widget.journal.addSet(exerciseId);
+      }
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1226,7 +1342,7 @@ class _DayPageState extends State<DayPage> {
   Future<void> _deleteSet(String setId) async {
     try {
       await widget.journal.deleteSet(setId);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1254,7 +1370,7 @@ class _DayPageState extends State<DayPage> {
       if (!mounted) return;
       _customName.clear();
       setState(() => _nameError = null);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     } finally {
@@ -1294,7 +1410,7 @@ class _DayPageState extends State<DayPage> {
     if (confirmed != true || !mounted) return;
     try {
       await widget.journal.deleteExercise(exercise.id);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1311,7 +1427,7 @@ class _DayPageState extends State<DayPage> {
       await widget.journal.reorderExercises(widget.dateKey, [
         for (final block in order) ...block.map((exercise) => exercise.id),
       ]);
-      await _load(syncHealth: true);
+      await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1319,12 +1435,12 @@ class _DayPageState extends State<DayPage> {
 
   Future<void> _copyDay() async {
     final changed = await copyLoggedDay(context, widget.journal, widget.dateKey);
-    if (changed && mounted) await _load(syncHealth: true);
+    if (changed && mounted) await _load(syncHealth: false);
   }
 
   Future<void> _moveDay() async {
     final changed = await moveLoggedDay(context, widget.journal, widget.dateKey);
-    if (changed && mounted) await _load(syncHealth: true);
+    if (changed && mounted) await _load(syncHealth: false);
   }
 
   void _openExerciseInfo(JournalExercise exercise) {
@@ -1342,7 +1458,7 @@ class _DayPageState extends State<DayPage> {
       journal: widget.journal,
       exercise: exercise,
     );
-    if (saved && mounted) await _load(syncHealth: true);
+    if (saved && mounted) await _load(syncHealth: false);
   }
 
   Future<void> _linkWithNext(JournalExercise exercise) async {
@@ -1355,7 +1471,7 @@ class _DayPageState extends State<DayPage> {
         firstExerciseId: exercise.id,
         secondExerciseId: exercises[index + 1].id,
       );
-      if (mounted) await _load(syncHealth: true);
+      if (mounted) await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1397,7 +1513,7 @@ class _DayPageState extends State<DayPage> {
         firstExerciseId: exercise.id,
         secondExerciseId: picked.id,
       );
-      if (mounted) await _load(syncHealth: true);
+      if (mounted) await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1409,7 +1525,7 @@ class _DayPageState extends State<DayPage> {
         dateKey: widget.dateKey,
         groupId: groupId,
       );
-      if (mounted) await _load(syncHealth: true);
+      if (mounted) await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1421,7 +1537,7 @@ class _DayPageState extends State<DayPage> {
         dateKey: widget.dateKey,
         groupId: groupId,
       );
-      if (mounted) await _load(syncHealth: true);
+      if (mounted) await _load(syncHealth: false);
     } catch (error) {
       if (mounted) _snack('$error');
     }
@@ -1537,6 +1653,7 @@ class _DayPageState extends State<DayPage> {
         isDense: true,
       ),
       onChanged: _saveDayNotes,
+      onTap: scheduleRevealFocusedField,
     );
   }
 
@@ -1554,6 +1671,7 @@ class _DayPageState extends State<DayPage> {
             hintText: 'Workout name.',
           ),
           onChanged: _saveWorkoutName,
+          onTap: scheduleRevealFocusedField,
         ),
         if (_notesOpen) ...[
           const SizedBox(height: 8),
@@ -1697,6 +1815,10 @@ class _DayPageState extends State<DayPage> {
                 name: _customName,
                 nameFocus: _addNameFocus,
                 error: _nameError,
+                dayLifts: [
+                  for (final exercise in exercises)
+                    DayLiftHint(name: exercise.name, libraryId: exercise.libraryId),
+                ],
                 onAddNamed: _addNamed,
                 onAddCustom: _addCustom,
               ),
@@ -1731,7 +1853,45 @@ class _DayPageState extends State<DayPage> {
     final anchored = rest?.showsAnchored ?? false;
     final embedded = widget.underShellHeader;
     final hasExercises = exercises.isNotEmpty;
-    return Scaffold(
+    final body = Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: (event) => dismissKeyboardIfOutside(event.position),
+      child: Stack(
+        children: [
+          SafeArea(
+            top: false,
+            bottom: widget.embedRestBanner && !keyboardOpen,
+            child: PlateGraphicConfig(
+              showGraphic: _showPlateGraphic,
+              barLb: _barLb,
+              onBarLb: (lb) {
+                setState(() => _barLb = lb);
+                widget.journal.setPlateBarLb(lb);
+              },
+              child: PredictedRepsScope(
+                reps: _predictedReps,
+                child: logBody,
+              ),
+            ),
+          ),
+          if (keyboardOpen)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: keyboardInset,
+              height: KeyboardDismissScaffold.toolbarHeight,
+              child: const KeyboardDoneBar(),
+            ),
+        ],
+      ),
+    );
+    // The anchored rest bar grows the toolbar instead of snapping it taller.
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: anchored ? 112 : (embedded ? 48 : kToolbarHeight)),
+      duration: LiftBigMotion.medium,
+      curve: LiftBigMotion.standard,
+      child: body,
+      builder: (context, toolbarHeight, body) => Scaffold(
       primary: !embedded,
       resizeToAvoidBottomInset: false,
       backgroundColor: context.liftBig.background,
@@ -1743,7 +1903,7 @@ class _DayPageState extends State<DayPage> {
         scrolledUnderElevation: 0,
         centerTitle: false,
         titleSpacing: embedded ? 16 : 12,
-        toolbarHeight: anchored ? 112 : (embedded ? 48 : kToolbarHeight),
+        toolbarHeight: toolbarHeight,
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(36),
           child: _pinnedLiftTools(hasExercises: hasExercises),
@@ -1830,21 +1990,29 @@ class _DayPageState extends State<DayPage> {
             ],
           ),
         ],
-        title: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        title: SizedBox(
+          height: toolbarHeight,
+          child: ClipRect(
+          child: OverflowBox(
+            maxHeight: double.infinity,
+            child: Column(
+          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (anchored && rest != null)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: AnchoredRestTimer(
-                  remaining: rest.remaining,
-                  running: rest.isRunning,
-                  onPause: rest.togglePause,
-                  onReset: rest.reset,
-                  onFloat: () => rest.setChrome(RestTimerChrome.floating),
-                  onCancel: rest.dismiss,
-                  onOpen: () => showRestTimerMenu(context, rest),
+                child: ListenableBuilder(
+                  listenable: rest,
+                  builder: (context, _) => AnchoredRestTimer(
+                    remaining: rest.remaining,
+                    running: rest.isRunning,
+                    onPause: rest.togglePause,
+                    onReset: rest.reset,
+                    onFloat: () => rest.setChrome(RestTimerChrome.floating),
+                    onCancel: rest.dismiss,
+                    onOpen: () => showRestTimerMenu(context, rest),
+                  ),
                 ),
               ),
             Row(
@@ -1882,38 +2050,11 @@ class _DayPageState extends State<DayPage> {
             ),
           ],
         ),
-      ),
-      body: Listener(
-        behavior: HitTestBehavior.translucent,
-        onPointerDown: (event) => dismissKeyboardIfOutside(event.position),
-        child: Stack(
-          children: [
-            SafeArea(
-              top: false,
-              bottom: widget.embedRestBanner && !keyboardOpen,
-              child: PlateGraphicConfig(
-                showGraphic: _showPlateGraphic,
-                barLb: _barLb,
-                onBarLb: (lb) {
-                  setState(() => _barLb = lb);
-                  widget.journal.setPlateBarLb(lb);
-                },
-                child: PredictedRepsScope(
-                  reps: _predictedReps,
-                  child: logBody,
-                ),
-              ),
-            ),
-            if (keyboardOpen)
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: keyboardInset,
-                height: KeyboardDismissScaffold.toolbarHeight,
-                child: const KeyboardDoneBar(),
-              ),
-          ],
+          ),
         ),
+        ),
+      ),
+      body: body!,
       ),
     );
   }
@@ -2043,7 +2184,11 @@ class _ExerciseBlock extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    label == null || label.isEmpty ? 'Superset' : 'Superset $label',
+                    label == null || label.isEmpty
+                        ? (exercises.length >= 3 ? 'Giant set' : 'Superset')
+                        : (exercises.length >= 3
+                              ? 'Giant set $label'
+                              : 'Superset $label'),
                     style:  TextStyle(
                       color: context.liftBig.primary,
                       fontWeight: FontWeight.w800,
@@ -2057,12 +2202,13 @@ class _ExerciseBlock extends StatelessWidget {
                   onMoveUp: onMoveUp,
                   onMoveDown: onMoveDown,
                 ),
-                TextButton(
-                  onPressed: () => onSwapSupersetOrder(
-                    exercises.first.supersetGroupId ?? '',
+                if (exercises.length == 2)
+                  TextButton(
+                    onPressed: () => onSwapSupersetOrder(
+                      exercises.first.supersetGroupId ?? '',
+                    ),
+                    child: const Text('Swap Order'),
                   ),
-                  child: const Text('Swap Order'),
-                ),
                 TextButton(
                   onPressed: () =>
                       onUnlinkSuperset(exercises.first.supersetGroupId ?? ''),
@@ -2099,7 +2245,7 @@ class _ExerciseBlock extends StatelessWidget {
               onEditReps: onEditReps,
               onStartTimer: () => onStartTimer(exercise),
               onEditTimer: () => onEditTimer(exercise),
-              restHintSeconds: restHintRemaining(exercise.id),
+              restHint: () => restHintRemaining(exercise.id),
               priorNotes: priorNotesByExerciseId[exercise.id] ?? const [],
               onExerciseNotes: onExerciseNotes,
               weightUnit: weightUnit,
@@ -2144,7 +2290,7 @@ class _ExerciseCard extends StatelessWidget {
     required this.onEditReps,
     required this.onStartTimer,
     required this.onEditTimer,
-    required this.restHintSeconds,
+    required this.restHint,
     required this.priorNotes,
     required this.onExerciseNotes,
     required this.weightUnit,
@@ -2188,7 +2334,8 @@ class _ExerciseCard extends StatelessWidget {
   onEditReps;
   final VoidCallback onStartTimer;
   final VoidCallback onEditTimer;
-  final int? restHintSeconds;
+  /// Seconds left when this lift's rest is counting down. Read on every tick.
+  final int? Function() restHint;
   final List<PriorExerciseNote> priorNotes;
   final Future<void> Function(String exerciseId, String notes) onExerciseNotes;
   final WeightUnit weightUnit;
@@ -2211,6 +2358,15 @@ class _ExerciseCard extends StatelessWidget {
   );
   bool get _core => exercise.isCore && !_cardio && !exercise.isCircuit;
 
+  bool get _showsHold {
+    if (_cardio || exercise.isCircuit) return false;
+    if (_core) return true;
+    if ((exercise.targetTimeSeconds ?? '').trim().isNotEmpty) return true;
+    return exercise.sets.any(
+      (set) => (set.durationSeconds ?? '').trim().isNotEmpty,
+    );
+  }
+
   Widget _setFields(BuildContext context, int index, JournalSet set, String label) {
     final repsController = reps[set.id];
     final weightController = weights[set.id];
@@ -2226,7 +2382,7 @@ class _ExerciseCard extends StatelessWidget {
       set: set,
       reps: repsController,
       weight: weightController,
-      duration: _core ? durations[set.id] : null,
+      duration: _showsHold ? durations[set.id] : null,
       onDuration: (value) => onDuration(set.id, value),
       onChecked: (value) => onChecked(exercise, set, value),
       onWarmup: (value) => onWarmup(set, value),
@@ -2254,6 +2410,7 @@ class _ExerciseCard extends StatelessWidget {
     final goal = goalRepsForSet(
       targetReps: exercise.targetReps,
       storedReps: set.reps,
+      workingIndex: _workingIndex(exercise.sets, set),
     )?.trim();
     if (goal != null && goal.isNotEmpty) return goal;
     return 'Reps';
@@ -2261,7 +2418,13 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = supersetBadge(exercise);
+    final groupId = exercise.supersetGroupId?.trim();
+    final groupSize = groupId == null || groupId.isEmpty
+        ? 0
+        : dayExercises
+              .where((item) => item.supersetGroupId?.trim() == groupId)
+              .length;
+    final badge = supersetBadge(exercise, groupSize: groupSize);
     final goal = _goalLine(exercise);
     final caloriesController = calories[exercise.id];
     final allDone = exerciseAllSetsChecked(exercise);
@@ -2332,12 +2495,19 @@ class _ExerciseCard extends StatelessWidget {
                 ),
               ),
             ),
-          if (!_cardio && !exercise.isCircuit)
+          if (!_cardio)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  Expanded(child: _goalRichText(context, exercise, weightUnit)),
+                  Expanded(
+                    child: exercise.isCircuit
+                        ? Text(
+                            _circuitGoalSummary(exercise),
+                            style: TextStyle(color: context.liftBig.muted),
+                          )
+                        : _goalRichText(context, exercise, weightUnit),
+                  ),
                   _GoalEditPencil(tooltip: 'Edit Goal', onPressed: onEditGoal),
                 ],
               ),
@@ -2427,10 +2597,13 @@ class _ExerciseCard extends StatelessWidget {
                   label: Text(exercise.isCircuit ? 'Add Round' : 'Add Set'),
                 ),
                 const Spacer(),
-                _ExerciseRestButton(
-                  remaining: restHintSeconds,
-                  onStart: onStartTimer,
-                  onEdit: onEditTimer,
+                ListenableBuilder(
+                  listenable: RestTimerScope.of(context),
+                  builder: (context, _) => _ExerciseRestButton(
+                    remaining: restHint(),
+                    onStart: onStartTimer,
+                    onEdit: onEditTimer,
+                  ),
                 ),
               ],
             ),
@@ -3040,12 +3213,25 @@ List<(int, JournalSet, String)> _labeledSets(JournalExercise exercise) {
     final set = exercise.sets[index];
     if (set.isWarmup) {
       rows.add((index, set, 'Warmup'));
+    } else if (set.isDrop) {
+      rows.add((index, set, 'Drop'));
     } else {
       working += 1;
       rows.add((index, set, 'Set $working'));
     }
   }
   return rows;
+}
+
+/// Position of [set] among the working sets, or null for warmups and drops.
+int? _workingIndex(List<JournalSet> sets, JournalSet set) {
+  if (set.isWarmup || set.isDrop) return null;
+  var index = 0;
+  for (final item in sets) {
+    if (item.id == set.id) return index;
+    if (!item.isWarmup && !item.isDrop) index += 1;
+  }
+  return null;
 }
 
 Widget _goalRichText(
@@ -3090,13 +3276,23 @@ Widget _goalRichText(
     if (time.isNotEmpty) {
       spans.add(TextSpan(text: ' · $time sec', style: muted));
     }
-    final predicted = (PredictedRepsScope.of(context)[exercise.id] ?? '').trim();
-    if (predicted.isNotEmpty) {
-      spans.add(TextSpan(text: ' · Predicted: ', style: muted));
-      spans.add(TextSpan(text: predicted, style: number));
-    }
   }
-  return Text.rich(TextSpan(children: spans));
+  final predicted = (PredictedRepsScope.of(context)[exercise.id] ?? '').trim();
+  return Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text.rich(TextSpan(children: spans)),
+      if (predicted.isNotEmpty)
+        Text.rich(
+          TextSpan(
+            children: [
+              TextSpan(text: 'Predicted: ', style: muted),
+              TextSpan(text: predicted, style: number),
+            ],
+          ),
+        ),
+    ],
+  );
 }
 
 /// Names only the watches that actually started. A Garmin choice is its own sentence.
@@ -3116,6 +3312,17 @@ String watchStartNotice(WatchStartOutcome outcome) {
     parts.add('This workout stays on your iPhone.');
   }
   return parts.join(' ');
+}
+
+String _circuitGoalSummary(JournalExercise exercise) {
+  final reps = (exercise.targetReps ?? '').trim();
+  final weight = (exercise.targetWeight ?? '').trim();
+  final time = (exercise.targetTimeSeconds ?? '').trim();
+  final parts = <String>['${exercise.sets.length} rounds'];
+  if (reps.isNotEmpty) parts.add(reps);
+  if (time.isNotEmpty) parts.add('$time sec');
+  if (weight.isNotEmpty) parts.add('@ $weight');
+  return parts.join(' · ');
 }
 
 String? _goalLine(JournalExercise exercise) {
@@ -3328,6 +3535,7 @@ class _ExerciseNotesPanelState extends State<_ExerciseNotesPanel> {
                       alignLabelWithHint: true,
                     ),
                     onChanged: (_) => _scheduleSave(),
+                    onTap: scheduleRevealFocusedField,
                     onEditingComplete: () =>
                         widget.onSave(widget.exercise.id, _draft.text),
                   ),
@@ -3415,22 +3623,31 @@ List<JournalExercise> _linkPartnersFor(
   ];
 }
 
+enum _GoalAction {
+  save,
+  revert,
+  linkNext,
+  linkPartner,
+  addDrop,
+  pyramid,
+  circuitWithPrevious,
+  removeCircuit,
+}
+
 class _GoalEdit {
   const _GoalEdit({
-    required this.setCount,
-    required this.reps,
-    required this.weight,
-    this.revert = false,
-    this.linkNext = false,
-    this.linkPartner = false,
+    required this.action,
+    this.setCount = 0,
+    this.reps = '',
+    this.weight = '',
+    this.seconds = '',
   });
 
+  final _GoalAction action;
   final int setCount;
   final String reps;
   final String weight;
-  final bool revert;
-  final bool linkNext;
-  final bool linkPartner;
+  final String seconds;
 }
 
 class _GoalEditDialog extends StatefulWidget {
@@ -3440,6 +3657,7 @@ class _GoalEditDialog extends StatefulWidget {
     required this.editGoal,
     required this.showLinkWithNext,
     required this.showLinkWithPartner,
+    required this.canCircuitWithPrevious,
   });
 
   final JournalExercise exercise;
@@ -3447,6 +3665,7 @@ class _GoalEditDialog extends StatefulWidget {
   final bool editGoal;
   final bool showLinkWithNext;
   final bool showLinkWithPartner;
+  final bool canCircuitWithPrevious;
 
   @override
   State<_GoalEditDialog> createState() => _GoalEditDialogState();
@@ -3456,15 +3675,31 @@ class _GoalEditDialogState extends State<_GoalEditDialog> {
   late final TextEditingController _sets;
   late final TextEditingController _reps;
   late final TextEditingController _weight;
+  late final TextEditingController _seconds;
 
   @override
   void initState() {
     super.initState();
     _sets = TextEditingController(text: '${widget.exercise.sets.length}');
-    _reps = TextEditingController(text: widget.exercise.targetReps ?? '');
+    final goalReps = (widget.exercise.targetReps ?? '').trim();
+    final setReps = widget.exercise.sets
+        .map((set) => set.reps.trim())
+        .where((reps) => reps.isNotEmpty)
+        .firstOrNull;
+    _reps = TextEditingController(
+      text: goalReps.isNotEmpty ? goalReps : (setReps ?? ''),
+    );
     final stored = widget.exercise.targetWeight ?? '';
     _weight = TextEditingController(
       text: stored.trim().isEmpty ? '' : storedLbsToDisplay(stored, widget.unit),
+    );
+    final time = (widget.exercise.targetTimeSeconds ?? '').trim();
+    final setTime = widget.exercise.sets
+        .map((set) => (set.durationSeconds ?? '').trim())
+        .where((seconds) => seconds.isNotEmpty)
+        .firstOrNull;
+    _seconds = TextEditingController(
+      text: time.isNotEmpty ? time : (setTime ?? ''),
     );
   }
 
@@ -3473,102 +3708,151 @@ class _GoalEditDialogState extends State<_GoalEditDialog> {
     _sets.dispose();
     _reps.dispose();
     _weight.dispose();
+    _seconds.dispose();
     super.dispose();
+  }
+
+  bool get _showSeconds {
+    if (widget.exercise.isCircuit) return true;
+    if ((widget.exercise.targetTimeSeconds ?? '').trim().isNotEmpty) return true;
+    return _seconds.text.trim().isNotEmpty;
   }
 
   bool get _canRevert => widget.exercise.prescribedSetCount != null;
 
-  void _popLink({required bool next}) {
-    Navigator.of(context).pop(
-      _GoalEdit(
-        setCount: 0,
-        reps: '',
-        weight: '',
-        linkNext: next,
-        linkPartner: !next,
-      ),
-    );
+  void _pop(_GoalAction action) {
+    Navigator.of(context).pop(_GoalEdit(action: action));
   }
 
   @override
   Widget build(BuildContext context) {
     final unit = widget.unit == WeightUnit.kg ? 'kg' : 'lb';
     final links = widget.showLinkWithNext || widget.showLinkWithPartner;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     return KeyboardDismiss(
       fill: false,
-      child: AlertDialog(
-      title: Text(widget.exercise.name),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (widget.editGoal) ...[
-            TextField(
-              controller: _sets,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Sets'),
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(20, 8, 20, 16 + bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              widget.exercise.name,
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _reps,
-              decoration: const InputDecoration(labelText: 'Reps'),
-            ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: _weight,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: InputDecoration(labelText: 'Weight ($unit)'),
-            ),
-          ],
-          if (widget.editGoal && links) const SizedBox(height: 8),
-          if (links)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: Wrap(
+            if (widget.editGoal) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _sets,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'Sets'),
+                onTap: scheduleRevealFocusedField,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _reps,
+                decoration: const InputDecoration(labelText: 'Reps'),
+                onTap: scheduleRevealFocusedField,
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _weight,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: 'Weight ($unit)'),
+                onTap: scheduleRevealFocusedField,
+              ),
+              if (_showSeconds) ...[
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _seconds,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Seconds'),
+                  onTap: scheduleRevealFocusedField,
+                ),
+              ],
+              const SizedBox(height: 4),
+              Wrap(
                 spacing: 4,
                 children: [
-                  if (widget.showLinkWithNext)
+                  TextButton(
+                    onPressed: () => _pop(_GoalAction.addDrop),
+                    child: const Text('Add drop set'),
+                  ),
+                  TextButton(
+                    onPressed: () => _pop(_GoalAction.pyramid),
+                    child: const Text('Pyramid'),
+                  ),
+                  if (widget.exercise.isCircuit)
                     TextButton(
-                      onPressed: () => _popLink(next: true),
-                      child: const Text('Link with Next'),
-                    ),
-                  if (widget.showLinkWithPartner)
+                      onPressed: () => _pop(_GoalAction.removeCircuit),
+                      child: const Text('Remove from circuit'),
+                    )
+                  else if (widget.canCircuitWithPrevious)
                     TextButton(
-                      onPressed: () => _popLink(next: false),
-                      child: const Text('Link with Another'),
+                      onPressed: () => _pop(_GoalAction.circuitWithPrevious),
+                      child: const Text('Circuit with previous'),
                     ),
                 ],
               ),
-            ),
-        ],
-      ),
-      actions: [
-        if (widget.editGoal && _canRevert)
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(
-              const _GoalEdit(setCount: 0, reps: '', weight: '', revert: true),
-            ),
-            child: const Text('Revert to Plan'),
-          ),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Cancel'),
-        ),
-        if (widget.editGoal)
-          FilledButton(
-            onPressed: () {
-              final count =
-                  int.tryParse(_sets.text.trim()) ?? widget.exercise.sets.length;
-              Navigator.of(context).pop(
-                _GoalEdit(
-                  setCount: count,
-                  reps: _reps.text.trim(),
-                  weight: _weight.text.trim(),
+            ],
+            if (links) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(
+                  spacing: 4,
+                  children: [
+                    if (widget.showLinkWithNext)
+                      TextButton(
+                        onPressed: () => _pop(_GoalAction.linkNext),
+                        child: const Text('Link with Next'),
+                      ),
+                    if (widget.showLinkWithPartner)
+                      TextButton(
+                        onPressed: () => _pop(_GoalAction.linkPartner),
+                        child: const Text('Link with Another'),
+                      ),
+                  ],
                 ),
-              );
-            },
-            child: const Text('Save'),
-          ),
-      ],
+              ),
+            ],
+            const SizedBox(height: 12),
+            Wrap(
+              alignment: WrapAlignment.end,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                if (widget.editGoal && _canRevert)
+                  TextButton(
+                    onPressed: () => _pop(_GoalAction.revert),
+                    child: const Text('Revert to Plan'),
+                  ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(),
+                  child: const Text('Cancel'),
+                ),
+                if (widget.editGoal)
+                  FilledButton(
+                    onPressed: () {
+                      final count = int.tryParse(_sets.text.trim()) ??
+                          widget.exercise.sets.length;
+                      Navigator.of(context).pop(
+                        _GoalEdit(
+                          action: _GoalAction.save,
+                          setCount: count,
+                          reps: _reps.text.trim(),
+                          weight: _weight.text.trim(),
+                          seconds: _seconds.text.trim(),
+                        ),
+                      );
+                    },
+                    child: const Text('Save'),
+                  ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }

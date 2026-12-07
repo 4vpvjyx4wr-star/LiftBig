@@ -47,6 +47,7 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
   final _sets = TextEditingController();
   LiftBigCatalog? _catalog;
   LibraryLift? _replacement;
+  String? _customName;
   String? _error;
   var _saving = false;
 
@@ -77,6 +78,14 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
     }
   }
 
+  bool get _hasExactMatch {
+    final query = _search.text.trim().toLowerCase();
+    if (query.isEmpty) return false;
+    final catalog = _catalog;
+    if (catalog == null) return false;
+    return catalog.lifts.any((lift) => lift.name.toLowerCase() == query);
+  }
+
   List<LibraryLift> get _matches {
     final catalog = _catalog;
     if (catalog == null) return const [];
@@ -96,12 +105,20 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
     });
     try {
       final replacement = _replacement;
+      final customName = _customName?.trim();
       final exercise = widget.exercise;
       final swapped =
           replacement != null &&
           (replacement.id != exercise.libraryId ||
               replacement.name != exercise.name);
-      if (replacement != null && swapped) {
+      if (customName != null && customName.isNotEmpty) {
+        await widget.journal.replaceExercise(
+          exerciseId: exercise.id,
+          name: customName,
+          isCardio: false,
+          isCore: false,
+        );
+      } else if (replacement != null && swapped) {
         await widget.journal.replaceExercise(
           exerciseId: exercise.id,
           name: replacement.name,
@@ -165,9 +182,20 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
                   isDense: true,
                   prefixIcon: Icon(Icons.search, size: 20),
                 ),
-                onChanged: (_) => setState(() {}),
+                onChanged: (_) => setState(() {
+                  _customName = null;
+                }),
+                onTap: scheduleRevealFocusedField,
               ),
             ),
+            if (_customName != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Text(
+                  'Swap to $_customName.',
+                  style: const TextStyle(fontWeight: FontWeight.w700),
+                ),
+              ),
             if (replacement != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
@@ -205,8 +233,9 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
                         labelText: 'Goal Reps',
                         isDense: true,
                       ),
-                      onSubmitted: (_) =>
+                        onSubmitted: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
+                        onTap: scheduleRevealFocusedField,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -222,6 +251,7 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
                       ),
                       onSubmitted: (_) =>
                           FocusManager.instance.primaryFocus?.unfocus(),
+                      onTap: scheduleRevealFocusedField,
                     ),
                   ),
                 ],
@@ -241,15 +271,37 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
                               style: TextStyle(color: context.liftBig.muted),
                             ),
                           )
-                        else if (matches.isEmpty)
+                        else ...[
+                          if (!_hasExactMatch)
+                            ListTile(
+                              dense: true,
+                              title: Text('Use "${_search.text.trim()}"'),
+                              subtitle: Text(
+                                'Not in the library',
+                                style: TextStyle(color: context.liftBig.muted),
+                              ),
+                              trailing: _customName == _search.text.trim()
+                                  ? Icon(
+                                      Icons.check,
+                                      color: context.liftBig.primary,
+                                    )
+                                  : null,
+                              onTap: () {
+                                liftBigSelectionHaptic();
+                                setState(() {
+                                  _customName = _search.text.trim();
+                                  _replacement = null;
+                                });
+                              },
+                            ),
+                          if (matches.isEmpty && _hasExactMatch)
                            Padding(
                             padding: EdgeInsets.all(16),
                             child: Text(
                               'No matching lifts.',
                               style: TextStyle(color: context.liftBig.muted),
                             ),
-                          )
-                        else
+                          ),
                           for (final lift in matches)
                             ListTile(
                               dense: true,
@@ -266,9 +318,13 @@ class _EditExerciseSheetState extends State<EditExerciseSheet> {
                                   : null,
                               onTap: () {
                                 liftBigSelectionHaptic();
-                                setState(() => _replacement = lift);
+                                setState(() {
+                                  _replacement = lift;
+                                  _customName = null;
+                                });
                               },
                             ),
+                        ],
                       ],
                     ),
             ),

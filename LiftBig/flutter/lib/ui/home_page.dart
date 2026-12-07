@@ -211,31 +211,36 @@ class _HomePageState extends State<HomePage> {
       setWorkoutNotes: true,
     );
     final prescribeWarmup = await widget.journal.prescribeWarmupEnabled();
+    final groupIds = freshSupersetIds(pick.workout.lifts);
     for (final lift in pick.workout.lifts) {
-      final prescribed = prescriptionFromCatalogSets([
-        for (final set in lift.sets) (reps: set.reps, weight: set.weight),
-      ]);
+      final logged = loggedPlanFromLift(lift);
+      final hold = lift.holdSeconds;
+      final duration = hold != null && hold > 0 ? '$hold' : null;
       await widget.journal.addExercise(
         dateKey: _selectedKey,
         name: lift.name,
+        notes: lift.notes,
         libraryId: lift.libraryId,
         isCardio: lift.isCardio,
         isCore: lift.isCore,
         isCircuit: lift.isCircuit,
         prescribeWarmup: prescribeWarmup,
-        targetReps: prescribed.targetReps,
-        targetWeight: prescribed.targetWeight,
-        supersetGroupId: lift.supersetGroupId,
+        targetReps: duration == null ? logged.targetReps : null,
+        targetWeight: logged.targetWeight,
+        targetTimeSeconds: duration,
+        supersetGroupId: groupIds[lift.supersetGroupId],
         supersetLabel: lift.supersetLabel,
         supersetOrder: lift.supersetOrder,
         targetRestSeconds: lift.targetRestSeconds,
         sets: [
-          for (var i = 0; i < prescribed.sets.length; i++)
+          for (var i = 0; i < logged.sets.length; i++)
             JournalSet(
               id: '',
               sortOrder: i,
-              reps: prescribed.sets[i].reps,
-              weight: prescribed.sets[i].weight,
+              reps: logged.sets[i].reps,
+              weight: logged.sets[i].weight,
+              isDrop: logged.sets[i].isDrop,
+              durationSeconds: duration,
             ),
         ],
       );
@@ -635,6 +640,7 @@ class _DayPanel extends StatelessWidget {
                 if (i > 0) const SizedBox(height: 8),
                 _ExerciseCard(
                   exercise: exercises[i],
+                  groupSize: _supersetGroupSize(exercises, exercises[i]),
                   onOpen: () => onLog(exercises[i].id),
                   onEdit: () => onEditExercise(exercises[i]),
                   onDelete: () => onDeleteExercise(exercises[i]),
@@ -728,9 +734,16 @@ class _SecondaryAction extends StatelessWidget {
   }
 }
 
+int _supersetGroupSize(List<JournalExercise> exercises, JournalExercise exercise) {
+  final id = exercise.supersetGroupId?.trim();
+  if (id == null || id.isEmpty) return 0;
+  return exercises.where((item) => item.supersetGroupId?.trim() == id).length;
+}
+
 class _ExerciseCard extends StatelessWidget {
   const _ExerciseCard({
     required this.exercise,
+    required this.groupSize,
     required this.onOpen,
     required this.onEdit,
     required this.onDelete,
@@ -738,6 +751,7 @@ class _ExerciseCard extends StatelessWidget {
   });
 
   final JournalExercise exercise;
+  final int groupSize;
   final VoidCallback onOpen;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
@@ -745,7 +759,7 @@ class _ExerciseCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final badge = supersetBadge(exercise);
+    final badge = supersetBadge(exercise, groupSize: groupSize);
     final targetReps = (exercise.targetReps ?? '').trim();
     final repsLabel = targetReps.isEmpty
         ? null

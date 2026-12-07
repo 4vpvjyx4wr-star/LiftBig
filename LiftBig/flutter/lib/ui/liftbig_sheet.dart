@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme.dart';
+import 'motion.dart';
 
 /// Gap between the status bar or Dynamic Island and the sheet's rounded top.
 const double liftBigSheetTopGap = 12;
@@ -52,6 +53,10 @@ Future<T?> showLiftBigSheet<T>(
     enableDrag: enableDrag,
     useSafeArea: true,
     backgroundColor: Colors.transparent,
+    sheetAnimationStyle: const AnimationStyle(
+      duration: LiftBigMotion.medium,
+      reverseDuration: LiftBigMotion.quick,
+    ),
     builder: (sheetContext) {
       return Padding(
         padding: const EdgeInsets.only(top: liftBigSheetTopGap),

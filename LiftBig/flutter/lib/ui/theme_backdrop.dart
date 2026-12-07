@@ -101,9 +101,13 @@ class _LiftBigBackdropPainter extends CustomPainter {
 
   double get _t => hint ? 0.42 : (motion?.value ?? 0);
 
+  // Reused for every particle. The canvas copies a paint when it records a draw.
+  final Paint _fill = Paint();
+  final Paint _line = Paint()..strokeCap = StrokeCap.round;
+
   @override
   void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = palette.canvas);
+    canvas.drawRect(Offset.zero & size, _fill..color = palette.canvas);
     if (palette.backdrop == LiftBigBackdrop.none) return;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -164,7 +168,7 @@ class _LiftBigBackdropPainter extends CustomPainter {
         canvas.drawCircle(
           Offset(origin.dx + 86, origin.dy + 15),
           3,
-          Paint()..color = palette.blue.withValues(alpha: 0.18),
+          _fill..color = palette.blue.withValues(alpha: 0.18),
         );
       }
     }
@@ -180,7 +184,7 @@ class _LiftBigBackdropPainter extends CustomPainter {
         Rect.fromCenter(center: center, width: 8, height: height),
         const Radius.circular(2),
       ),
-      Paint()..color = color,
+      _fill..color = color,
     );
   }
 
@@ -321,15 +325,14 @@ class _LiftBigBackdropPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x, y),
         hot ? 2.15 : 1.15,
-        Paint()..color = color.withValues(alpha: alpha),
+        _fill..color = color.withValues(alpha: alpha),
       );
       canvas.drawLine(
         Offset(x, y + (7 + (i % 4) * 3) * (1.15 - rise)),
         Offset(x, y),
-        Paint()
+        _line
           ..color = color.withValues(alpha: alpha * 0.55)
-          ..strokeWidth = 1.15
-          ..strokeCap = StrokeCap.round,
+          ..strokeWidth = 1.15,
       );
     }
   }
@@ -425,7 +428,7 @@ class _LiftBigBackdropPainter extends CustomPainter {
       ..quadraticBezierTo(radius * 0.85, -radius * 0.15, 0, radius)
       ..quadraticBezierTo(-radius * 0.85, -radius * 0.15, 0, -radius)
       ..close();
-    canvas.drawPath(path, Paint()..color = color);
+    canvas.drawPath(path, _fill..color = color);
     canvas.restore();
   }
 
@@ -469,7 +472,7 @@ class _LiftBigBackdropPainter extends CustomPainter {
       canvas.drawCircle(
         Offset(x, y),
         bright ? 1.7 : 0.65 + (i % 4) * 0.28,
-        Paint()..color = color.withValues(alpha: alpha),
+        _fill..color = color.withValues(alpha: alpha),
       );
     }
 

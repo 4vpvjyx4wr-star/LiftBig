@@ -707,9 +707,7 @@ int _longestStreak(List<String> dates) {
   var best = 1;
   var run = 1;
   for (var i = 1; i < dates.length; i++) {
-    final gap = parseDateKey(dates[i])
-        .difference(parseDateKey(dates[i - 1]))
-        .inDays;
+    final gap = _calendarDaysBetween(dates[i - 1], dates[i]);
     if (gap == 1) {
       run++;
       if (run > best) best = run;
@@ -867,9 +865,7 @@ int currentTrainingStreak(List<String> dates, {DateTime? today}) {
   if (last != todayKeyValue && last != yesterday) return 0;
   var run = 1;
   for (var i = unique.length - 1; i > 0; i--) {
-    final gap = parseDateKey(unique[i])
-        .difference(parseDateKey(unique[i - 1]))
-        .inDays;
+    final gap = _calendarDaysBetween(unique[i - 1], unique[i]);
     if (gap == 1) {
       run++;
     } else if (gap > 1) {
@@ -877,6 +873,16 @@ int currentTrainingStreak(List<String> dates, {DateTime? today}) {
     }
   }
   return run;
+}
+
+/// Whole days from [from] to [to]. Local dates are 23 or 25 hours apart
+/// across a daylight saving change, so the count uses UTC midnights.
+int _calendarDaysBetween(String from, String to) {
+  final a = parseDateKey(from);
+  final b = parseDateKey(to);
+  return DateTime.utc(b.year, b.month, b.day)
+      .difference(DateTime.utc(a.year, a.month, a.day))
+      .inDays;
 }
 
 class HeaviestSet {
@@ -1080,6 +1086,103 @@ GoalProgress? _nextGoal(List<JournalDay> days, Set<String> earned, int currentSt
     return (a.target - a.current).compareTo(b.target - b.current);
   });
   return candidates.first;
+}
+
+class ProgressLevel {
+  const ProgressLevel({
+    required this.level,
+    required this.xp,
+    required this.levelStartXp,
+    required this.nextLevelXp,
+  });
+
+  final int level;
+  final int xp;
+  final int levelStartXp;
+  final int nextLevelXp;
+
+  double get ratio {
+    final span = nextLevelXp - levelStartXp;
+    if (span <= 0) return 0;
+    return ((xp - levelStartXp) / span).clamp(0, 1).toDouble();
+  }
+
+  int get xpToNext => nextLevelXp - xp;
+}
+
+/// XP needed to reach [level]. Level 1 starts at 0 and each level costs 500 more.
+int xpForLevel(int level) => level <= 1 ? 0 : 250 * level * (level - 1);
+
+/// 100 XP per trained day, 250 per achievement, and 10 per 1,000 lb moved.
+ProgressLevel progressLevel({
+  required int trainedDays,
+  required int achievementsEarned,
+  required double totalVolumeLb,
+}) {
+  final xp = trainedDays * 100 + achievementsEarned * 250 + (totalVolumeLb / 1000).floor() * 10;
+  var level = 1;
+  while (xpForLevel(level + 1) <= xp) {
+    level += 1;
+  }
+  return ProgressLevel(
+    level: level,
+    xp: xp,
+    levelStartXp: xpForLevel(level),
+    nextLevelXp: xpForLevel(level + 1),
+  );
+}
+
+class LiftRecord {
+  const LiftRecord({
+    required this.name,
+    required this.weightLb,
+    required this.reps,
+    required this.dateKey,
+    required this.isNew,
+  });
+
+  final String name;
+  final double weightLb;
+  final int reps;
+
+  /// First day this weight was reached.
+  final String dateKey;
+
+  /// Set within the last 7 days and heavier than every earlier session.
+  final bool isNew;
+}
+
+/// Best working weight per lift, newest records first.
+List<LiftRecord> liftRecords(List<LiftSeries> series, {DateTime? today}) {
+  final now = today ?? DateTime.now();
+  final cutoff = toDateKey(DateTime(now.year, now.month, now.day).subtract(const Duration(days: 6)));
+  final records = <LiftRecord>[];
+  for (final item in series) {
+    LiftSessionPoint? best;
+    var beatEarlier = false;
+    for (final point in item.sessions) {
+      if (point.maxWeightLbs <= 0) continue;
+      if (best == null || point.maxWeightLbs > best.maxWeightLbs) {
+        beatEarlier = best != null;
+        best = point;
+      }
+    }
+    if (best == null) continue;
+    records.add(
+      LiftRecord(
+        name: item.name,
+        weightLb: best.maxWeightLbs,
+        reps: best.maxReps,
+        dateKey: best.dateKey,
+        isNew: beatEarlier && best.dateKey.compareTo(cutoff) >= 0,
+      ),
+    );
+  }
+  records.sort((a, b) {
+    final date = b.dateKey.compareTo(a.dateKey);
+    return date != 0 ? date : b.weightLb.compareTo(a.weightLb);
+  });
+  return records;
 }
 
 /// Sunday that starts the calendar week containing [dateKey].

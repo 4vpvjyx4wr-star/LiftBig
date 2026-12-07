@@ -360,6 +360,7 @@ JournalDay applyCompanionMessage(JournalDay day, CompanionMessage message) {
         ? false
         : current.checked,
     isWarmup: current.isWarmup,
+    isDrop: current.isDrop,
     difficulty: current.difficulty,
   );
   final exercises = [...day.exercises];

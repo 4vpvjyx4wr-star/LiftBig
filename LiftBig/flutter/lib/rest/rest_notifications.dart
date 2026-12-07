@@ -168,8 +168,8 @@ abstract class RestNotificationScheduler {
   });
   Future<void> cancelRestFinished();
 
-  /// Puts the finished-rest alert back on the lock screen without a second tone.
-  /// The in-app loop is already playing, so this copy stays silent.
+  /// Puts the finished-rest alert on the lock screen once.
+  /// Uses the same time-sensitive details as the scheduled alert, including sound.
   Future<void> keepLockScreenRest(RestFinishedNotificationOptions options);
 
   /// True when the rest-finished alert is already on screen.
@@ -300,14 +300,7 @@ class FlutterRestNotificationScheduler implements RestNotificationScheduler {
   ) async {
     if (kIsWeb || !options.enabled) return;
     await initialize();
-    final details = restFinishedNotificationDetails(
-      RestFinishedNotificationOptions(
-        enabled: true,
-        sound: false,
-        vibration: options.vibration,
-        soundId: options.soundId,
-      ),
-    );
+    final details = restFinishedNotificationDetails(options);
     await _plugin.show(
       restFinishedNotificationId,
       'Rest is done',

@@ -30,6 +30,7 @@ import 'liftbig_sheet.dart';
 import 'one_rep_max_calculator_page.dart';
 import 'plate_calculator_page.dart';
 import 'rest_timer_scope.dart';
+import 'section_card.dart';
 import 'theme_backdrop.dart';
 import 'tool_icons.dart';
 
@@ -944,34 +945,7 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _settingsCard(String title, List<Widget> children) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: context.liftBig.card,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: context.liftBig.border),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: context.liftBig.primary,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...children,
-            ],
-          ),
-        ),
-      ),
-    );
+    return LiftBigSectionCard(title: title, children: children);
   }
 
   List<Widget> _watchSection() {

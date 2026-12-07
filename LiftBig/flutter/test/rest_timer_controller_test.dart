@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:liftbig/companion/companion_bridge.dart';
 import 'package:liftbig/data/app_database.dart';
@@ -23,9 +24,13 @@ class _RecordingRestNotifications implements RestNotificationScheduler {
     delivered = false;
   }
 
+  var lockScreenPosts = 0;
+
   @override
   Future<void> keepLockScreenRest(RestFinishedNotificationOptions options) async {
-    if (options.enabled) delivered = true;
+    if (!options.enabled) return;
+    lockScreenPosts += 1;
+    delivered = true;
   }
 
   @override
@@ -492,5 +497,48 @@ void main() {
     await controller.dismiss();
     expect(controller.isActive, isFalse);
     expect(calls.where((call) => call.method == 'stopKeepAlive'), isNotEmpty);
+  });
+
+  test('leaving the app posts the finished rest alert once', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const channel = MethodChannel(RestAlarm.channelName);
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => true);
+    addTearDown(() {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    var now = DateTime.utc(2026, 11, 17, 12);
+    final journal = JournalRepository(AppDatabase(NativeDatabase.memory()));
+    final notifications = _RecordingRestNotifications();
+    final controller = RestTimerController(
+      journal: journal,
+      notifications: notifications,
+      companion: CompanionBridge(
+        channel: const MethodChannel('liftbig/rest_timer_leave_test'),
+      ),
+      now: () => now,
+    );
+    addTearDown(() async {
+      controller.dispose();
+      await journal.db.close();
+    });
+    await controller.load();
+    await controller.start(
+      exerciseId: 'plank',
+      exerciseName: 'Plank',
+      fullSeconds: 20,
+    );
+    now = now.add(const Duration(seconds: 21));
+    controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    controller.didChangeAppLifecycleState(AppLifecycleState.hidden);
+    controller.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await Future<void>.delayed(Duration.zero);
+    expect(notifications.lockScreenPosts, 1);
+
+    controller.didChangeAppLifecycleState(AppLifecycleState.inactive);
+    await Future<void>.delayed(Duration.zero);
+    expect(notifications.lockScreenPosts, 1);
   });
 }

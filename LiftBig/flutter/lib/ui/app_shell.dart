@@ -16,6 +16,7 @@ import 'progress_page.dart';
 import 'welcome_page.dart';
 import 'settings_page.dart';
 import 'liftbig_sheet.dart';
+import 'motion.dart';
 import 'shell_tabs.dart';
 import 'theme_backdrop.dart';
 
@@ -39,7 +40,8 @@ class AppShell extends StatefulWidget {
 
 class _AppShellState extends State<AppShell> {
   var _index = 0;
-  var _refresh = 0;
+  /// Each tab reloads when it is shown. Journal-wide changes bump every tab.
+  final _refreshFor = List<int>.filled(ShellTab.values.length, 0);
   var _showWelcome = false;
   var _plansIntent = PlansIntent.none;
   final _opened = <int>{0};
@@ -61,7 +63,13 @@ class _AppShellState extends State<AppShell> {
     final revision = widget.sync.settingsRevision;
     if (revision == _sawSettingsRevision || revision == 0) return;
     _sawSettingsRevision = revision;
-    if (mounted) setState(() => _refresh++);
+    if (mounted) setState(_refreshAll);
+  }
+
+  void _refreshAll() {
+    for (var tab = 0; tab < _refreshFor.length; tab++) {
+      _refreshFor[tab]++;
+    }
   }
 
   Future<void> _loadWelcome() async {
@@ -82,7 +90,7 @@ class _AppShellState extends State<AppShell> {
       if (intent != PlansIntent.none) {
         _index = ShellTab.plans.index;
         _opened.add(ShellTab.plans.index);
-        _refresh++;
+        _refreshFor[ShellTab.plans.index]++;
       }
     });
   }
@@ -124,7 +132,7 @@ class _AppShellState extends State<AppShell> {
     } else if (!message.isSkipRest) {
       await widget.journal.persistCompanionMessage(message);
     }
-    if (mounted) setState(() => _refresh++);
+    if (mounted) setState(_refreshAll);
   }
 
   void _select(int index) {
@@ -135,7 +143,7 @@ class _AppShellState extends State<AppShell> {
           index == ShellTab.progress.index ||
           index == ShellTab.lift.index ||
           index == ShellTab.plans.index) {
-        _refresh++;
+        _refreshFor[index]++;
       }
     });
   }
@@ -145,7 +153,7 @@ class _AppShellState extends State<AppShell> {
       _homeFocusDateKey = dateKey;
       _index = ShellTab.home.index;
       _opened.add(ShellTab.home.index);
-      _refresh++;
+      _refreshFor[ShellTab.home.index]++;
     });
   }
 
@@ -160,7 +168,7 @@ class _AppShellState extends State<AppShell> {
       ),
     );
     if (!mounted) return;
-    setState(() => _refresh++);
+    setState(_refreshAll);
   }
 
   @override
@@ -200,12 +208,23 @@ class _AppShellState extends State<AppShell> {
                 children: [
                   for (var tab = 0; tab < ShellTab.values.length; tab++)
                     _opened.contains(tab)
-                        ? _page(tab, today)
+                        // Hidden tabs keep their state but stop animating.
+                        ? TickerMode(
+                            enabled: tab == _index,
+                            child: AnimatedOpacity(
+                              opacity: tab == _index ? 1 : 0,
+                              duration: LiftBigMotion.quick,
+                              curve: LiftBigMotion.standard,
+                              child: _page(tab, today),
+                            ),
+                          )
                         : const SizedBox.shrink(),
                 ],
               ),
             ),
-            _ShellBar(index: _index, onSelect: _select),
+            // Above the keyboard the bar only covers results, such as library search.
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              _ShellBar(index: _index, onSelect: _select),
           ],
         ),
     );
@@ -215,18 +234,18 @@ class _AppShellState extends State<AppShell> {
     return switch (ShellTab.values[tab]) {
       ShellTab.home => HomePage(
         journal: widget.journal,
-        refreshToken: _refresh,
+        refreshToken: _refreshFor[ShellTab.home.index],
         focusDateKey: _homeFocusDateKey,
         onOpenSettings: _openSettings,
       ),
       ShellTab.progress => ProgressPage(
         journal: widget.journal,
-        refreshToken: _refresh,
+        refreshToken: _refreshFor[ShellTab.progress.index],
       ),
       ShellTab.lift => DayPage(
         journal: widget.journal,
         dateKey: today,
-        refreshToken: _refresh,
+        refreshToken: _refreshFor[ShellTab.lift.index],
         embedRestBanner: false,
         underShellHeader: true,
         onOpenSettings: _openSettings,
@@ -241,7 +260,7 @@ class _AppShellState extends State<AppShell> {
       ),
       ShellTab.plans => PlansPage(
         journal: widget.journal,
-        refreshToken: _refresh,
+        refreshToken: _refreshFor[ShellTab.plans.index],
         onPlanScheduled: _openHomeOnDate,
         initialIntent: _plansIntent,
         onIntentHandled: () {
@@ -395,21 +414,31 @@ class _TabButton extends StatelessWidget {
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.only(bottom: 6, top: 8),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Icon(_icon(tab), size: 20, color: color),
-              const SizedBox(height: 2),
-              Text(
-                tab.label,
-                style: TextStyle(
-                  color: color,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
+          child: TweenAnimationBuilder<Color?>(
+            tween: ColorTween(end: color),
+            duration: LiftBigMotion.quick,
+            curve: LiftBigMotion.standard,
+            builder: (context, animated, _) => Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                AnimatedScale(
+                  scale: selected ? 1.12 : 1,
+                  duration: LiftBigMotion.quick,
+                  curve: LiftBigMotion.standard,
+                  child: Icon(_icon(tab), size: 20, color: animated),
                 ),
-              ),
-            ],
+                const SizedBox(height: 2),
+                Text(
+                  tab.label,
+                  style: TextStyle(
+                    color: animated,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
