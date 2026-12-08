@@ -6,7 +6,14 @@ import 'tables.dart';
 part 'app_database.g.dart';
 
 @DriftDatabase(
-  tables: [Days, Exercises, WorkoutSets, LocalSettings, DeletedDays],
+  tables: [
+    Days,
+    Exercises,
+    WorkoutSets,
+    LocalSettings,
+    DeletedDays,
+    CustomLifts,
+  ],
 )
 class AppDatabase extends _$AppDatabase {
   AppDatabase(super.executor);
@@ -24,7 +31,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -50,6 +57,12 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 6) {
         await migrator.addColumn(workoutSets, workoutSets.isDrop);
+      }
+      if (from < 7) {
+        await migrator.createTable(customLifts);
+      }
+      if (from < 8) {
+        await migrator.addColumn(customLifts, customLifts.iconKey);
       }
     },
     beforeOpen: (details) async {

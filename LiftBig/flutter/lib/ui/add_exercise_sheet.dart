@@ -244,11 +244,6 @@ class _AddExerciseFormState extends State<_AddExerciseForm> {
           'Add Exercise',
           style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Pick a common lift or type a name.',
-          style: TextStyle(color: context.liftBig.muted),
-        ),
         const SizedBox(height: 12),
         Wrap(
           spacing: 8,

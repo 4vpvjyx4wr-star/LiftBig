@@ -327,6 +327,58 @@ List<BuiltPlanExercise> _prescribedExercises(BuiltPlanWorkout workout) {
   ];
 }
 
+/// Turns a user-built / pasted workout into a catalog workout for day logging.
+CatalogWorkout catalogWorkoutFromBuilt(
+  BuiltPlanWorkout workout, {
+  String id = 'built',
+  String? planFolderId,
+}) {
+  return CatalogWorkout(
+    id: id,
+    name: workout.name.trim().isEmpty ? 'Workout' : workout.name.trim(),
+    folderId: planFolderId,
+    notes: workout.notes,
+    lifts: [
+      for (final exercise in _prescribedExercises(workout))
+        CatalogLift(
+          name: exercise.name,
+          libraryId: exercise.lift?.id,
+          isCardio: exercise.lift?.isCardio ?? false,
+          isCore: exercise.lift?.isCore ?? false,
+          isCircuit: exercise.isCircuit,
+          targetDuration: exercise.holdSeconds != null && exercise.holdSeconds! > 0
+              ? '${exercise.holdSeconds}'
+              : null,
+          holdSeconds: exercise.holdSeconds,
+          targetRestSeconds: exercise.targetRestSeconds,
+          supersetGroupId: exercise.supersetGroupId,
+          supersetLabel: exercise.supersetLabel,
+          supersetOrder: exercise.supersetOrder,
+          notes: exercise.notes,
+          sets: [
+            if (exercise.prescribedSets != null)
+              for (final set in exercise.prescribedSets!)
+                CatalogSet(
+                  reps: set.holdSeconds != null && set.holdSeconds! > 0
+                      ? ''
+                      : set.reps,
+                  weight: set.weight,
+                  isDrop: set.isDrop,
+                )
+            else
+              for (var i = 0; i < _builtSetCount(exercise.setCount); i++)
+                CatalogSet(
+                  reps: exercise.holdSeconds != null && exercise.holdSeconds! > 0
+                      ? ''
+                      : _builtTargetReps(exercise.targetReps),
+                  weight: exercise.targetWeight,
+                ),
+          ],
+        ),
+    ],
+  );
+}
+
 int _builtSetCount(int count) {
   if (count < 1) return defaultBuiltSetCount;
   if (count > 30) return 30;

@@ -268,7 +268,7 @@ class _AppShellState extends State<AppShell> {
           setState(() => _plansIntent = PlansIntent.none);
         },
       ),
-      ShellTab.library => const LibraryPage(),
+      ShellTab.library => LibraryPage(journal: widget.journal),
     };
   }
 }

@@ -284,6 +284,91 @@ Squat 5x5 @ 225
     expect(parsed.workouts.single.exercises, hasLength(2));
   });
 
+  test('day title dashes and coaching lines become workout notes', () {
+    final parsed = parsePastedPlan(
+      '''
+Day: Push - Keep rest short and push the last set hard
+A1. Bench Press 3x8 @ 185
+A2. Barbell Row 3x8 @ 135
+''',
+      library,
+    )!;
+    expect(parsed.workouts, hasLength(1));
+    expect(parsed.workouts.single.name, 'Push');
+    expect(
+      parsed.workouts.single.notes,
+      'Keep rest short and push the last set hard',
+    );
+    expect(parsed.workouts.single.exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+  });
+
+  test('an unlabeled coaching line under a day is a note, not a new title', () {
+    final parsed = parsePastedPlan(
+      '''
+Day: Push
+Keep rest short and push the last set hard
+A1. Bench Press 3x8
+A2. Barbell Row 3x8
+''',
+      library,
+    )!;
+    expect(parsed.workouts, hasLength(1));
+    expect(parsed.workouts.single.name, 'Push');
+    expect(
+      parsed.workouts.single.notes,
+      contains('Keep rest short and push the last set hard'),
+    );
+    expect(parsed.workouts.single.exercises, hasLength(2));
+  });
+
+  test('and and slash pairs become two lifts in a superset', () {
+    final andPair = parsePastedPlan(
+      'Bench Press and Barbell Row 3x8 @ 135',
+      library,
+    )!;
+    expect(andPair.workouts.single.exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+    expect(
+      andPair.workouts.single.exercises[0].supersetGroupId,
+      andPair.workouts.single.exercises[1].supersetGroupId,
+    );
+
+    final slash = parsePastedPlan(
+      'Day: Push\nBench Press / Barbell Row 3x10',
+      library,
+    )!;
+    expect(slash.workouts.single.exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+
+    final header = parsePastedPlan(
+      'Superset: Bench Press and Barbell Row 3x8',
+      library,
+    )!;
+    expect(header.workouts.single.exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+  });
+
+  test('1a and 1b mark a numbered superset pair', () {
+    final parsed = parsePastedPlan(
+      '1a. Bench Press 3x8\n1b. Barbell Row 3x8',
+      library,
+    )!;
+    final lifts = parsed.workouts.single.exercises;
+    expect(lifts.map((e) => e.name), ['Bench Press', 'Barbell Row']);
+    expect(lifts[0].supersetGroupId, lifts[1].supersetGroupId);
+    expect(lifts[0].supersetOrder, 1);
+    expect(lifts[1].supersetOrder, 2);
+  });
+
   test('RPE, tempo, percentages, and Note lines become notes', () {
     final parsed = parsePastedPlan(
       '''

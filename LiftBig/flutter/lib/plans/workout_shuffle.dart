@@ -64,6 +64,7 @@ class ShuffleRequest {
     required this.equipment,
     required this.focus,
     required this.includeCardio,
+    this.includeSports = false,
     required this.targetMinutes,
     required this.secondsPerLift,
     required this.secondsPerRest,
@@ -72,9 +73,15 @@ class ShuffleRequest {
   final List<String> equipment;
   final List<String> focus;
   final bool includeCardio;
+  final bool includeSports;
   final int targetMinutes;
   final int secondsPerLift;
   final int secondsPerRest;
+}
+
+bool liftLooksLikeSport(LibraryLift lift) {
+  if (sportsGear.contains(lift.equipment)) return true;
+  return lift.tags.any((tag) => tag.toLowerCase() == 'sport');
 }
 
 class ShuffledWorkout {
@@ -140,11 +147,13 @@ int _minutes(List<LibraryLift> lifts, int secondsPerLift, int secondsPerRest) {
 bool _matches(LibraryLift lift, ShuffleRequest request) {
   if (request.equipment.isEmpty) return false;
   if (!request.equipment.contains(lift.equipment)) return false;
-  if (lift.isCardio &&
-      !request.includeCardio &&
-      !_selectedCardioOrSportGear(lift.equipment)) {
-    return false;
-  }
+
+  final sport = liftLooksLikeSport(lift);
+  final cardioOnly = lift.isCardio && !sport;
+
+  if (sport && !request.includeSports) return false;
+  if (cardioOnly && !request.includeCardio) return false;
+
   if (request.focus.isEmpty) return true;
   final patterns = _patterns(lift);
   for (final focus in request.focus) {
@@ -155,10 +164,6 @@ bool _matches(LibraryLift lift, ShuffleRequest request) {
     }
   }
   return false;
-}
-
-bool _selectedCardioOrSportGear(String equipment) {
-  return cardioGear.contains(equipment) || sportsGear.contains(equipment);
 }
 
 List<String> _patterns(LibraryLift lift) {

@@ -17,6 +17,7 @@ import 'motion.dart';
 import 'plan_schedule_sheet.dart';
 import 'plan_workout_row.dart';
 import 'build_plan_sheet.dart';
+import 'section_card.dart';
 import 'workout_shuffle_sheet.dart';
 
 enum PlansIntent { none, quiz, shuffle, paste }
@@ -58,6 +59,7 @@ class _PlansPageState extends State<PlansPage> {
   final _equipment = <String>{};
   final _focus = <String>{};
   var _includeCardio = false;
+  var _includeSports = false;
   var _minutes = 45;
   final _liftSeconds = TextEditingController(text: '60');
   final _restSeconds = TextEditingController(text: '60');
@@ -279,6 +281,7 @@ class _PlansPageState extends State<PlansPage> {
         equipment: _equipment.toList(),
         focus: _focus.toList(),
         includeCardio: _includeCardio,
+        includeSports: _includeSports,
         targetMinutes: _minutes,
         secondsPerLift: int.tryParse(_liftSeconds.text) ?? 60,
         secondsPerRest: int.tryParse(_restSeconds.text) ?? 60,
@@ -379,6 +382,7 @@ class _PlansPageState extends State<PlansPage> {
       equipment: () => _equipment,
       focus: () => _focus,
       includeCardio: () => _includeCardio,
+      includeSports: () => _includeSports,
       minutes: () => _minutes,
       liftSeconds: _liftSeconds,
       restSeconds: _restSeconds,
@@ -398,7 +402,18 @@ class _PlansPageState extends State<PlansPage> {
           _focus.remove(focus);
         }
       }),
-      onIncludeCardioChanged: (value) => setState(() => _includeCardio = value),
+      onIncludeCardioChanged: (value) => setState(() {
+        _includeCardio = value;
+        if (!value) {
+          _equipment.removeWhere(cardioGear.contains);
+        }
+      }),
+      onIncludeSportsChanged: (value) => setState(() {
+        _includeSports = value;
+        if (!value) {
+          _equipment.removeWhere(sportsGear.contains);
+        }
+      }),
       onMinutesChanged: (value) => setState(() => _minutes = value),
       onShuffle: () => _shuffle(catalog),
       onLogWorkout: _logWorkout,
@@ -532,7 +547,90 @@ class _PlansBody extends StatelessWidget {
           ),
       ];
 
-  Future<void> _changeCalendarPlan(BuildContext context) async {
+  PremadePlan? get _currentEditablePlan {
+    final name = calendarPlanName?.trim();
+    if (name == null || name.isEmpty) return null;
+    for (final plan in customPlans) {
+      if (plan.name == name &&
+          plan.workouts.isNotEmpty &&
+          !plan.id.startsWith('journal:')) {
+        return plan;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _openCurrentPlanSheet(BuildContext context) async {
+    final editable = _currentEditablePlan;
+    final action = await showLiftBigSheet<_CurrentPlanAction>(
+      context,
+      backgroundColor: context.liftBig.background,
+      builder: (context) {
+        final colors = context.liftBig;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            const Text(
+              'Current Plan',
+              style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              calendarPlanName?.trim().isNotEmpty == true
+                  ? calendarPlanName!
+                  : 'No current plan.',
+              style: TextStyle(
+                color: colors.muted,
+                fontWeight: FontWeight.w600,
+                height: 1.35,
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (editable != null)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(Icons.edit_outlined, color: colors.primary),
+                title: const Text(
+                  'Edit current plan',
+                  style: TextStyle(fontWeight: FontWeight.w700),
+                ),
+                subtitle: Text(
+                  'Open ${editable.name} in the plan builder.',
+                  style: TextStyle(color: colors.muted),
+                ),
+                onTap: () => Navigator.of(context).pop(
+                  _CurrentPlanAction.edit(editable),
+                ),
+              ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.swap_horiz_rounded, color: colors.primary),
+              title: const Text(
+                'Change plan',
+                style: TextStyle(fontWeight: FontWeight.w700),
+              ),
+              subtitle: Text(
+                'Schedule a different plan onto your calendar.',
+                style: TextStyle(color: colors.muted),
+              ),
+              onTap: () => Navigator.of(context).pop(
+                const _CurrentPlanAction.change(),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+    if (action == null) return;
+    if (action.editPlan != null) {
+      onEditCustomPlan(action.editPlan!);
+      return;
+    }
+    if (!context.mounted) return;
+    await _pickAndSchedulePlan(context);
+  }
+
+  Future<void> _pickAndSchedulePlan(BuildContext context) async {
     final plans = plansWithFavoritesFirst([
       ..._premadePlans,
       ...customPlans.where((plan) => plan.workouts.isNotEmpty),
@@ -545,13 +643,16 @@ class _PlansBody extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
             child: Text(
-              'Change the Calendar Plan',
+              'Change Current Plan',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
             ),
           ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Text('Scheduling a plan writes it onto your calendar.'),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            child: Text(
+              'Scheduling a plan writes it onto your calendar.',
+              style: TextStyle(color: context.liftBig.muted, height: 1.35),
+            ),
           ),
           for (final plan in plans)
             ListTile(
@@ -568,24 +669,13 @@ class _PlansBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.liftBig;
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-         Center(
-          child: Text(
-            'PLANS',
-            style: TextStyle(
-              color: context.liftBig.primary,
-              fontSize: 26,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 4,
-            ),
-          ),
-        ),
-        const SizedBox(height: 16),
-        _CalendarPlanHeader(
+        _CurrentPlanHeader(
           planName: calendarPlanName,
-          onChange: () => _changeCalendarPlan(context),
+          onTap: () => _openCurrentPlanSheet(context),
         ),
         const SizedBox(height: 20),
         _SearchablePlanSection(
@@ -604,10 +694,10 @@ class _PlansBody extends StatelessWidget {
           favoritePlanIds: favoritePlanIds,
           onFavoriteChanged: onFavoriteChanged,
           header: Padding(
-            padding: EdgeInsets.fromLTRB(0, 0, 0, 12),
+            padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
             child: Text(
               'Sharing plans with other people is not available yet. There is no upload, account, or feed.',
-              style: TextStyle(color: context.liftBig.muted),
+              style: TextStyle(color: colors.muted, height: 1.35),
             ),
           ),
         ),
@@ -621,130 +711,113 @@ class _PlansBody extends StatelessWidget {
           onEditPlan: onEditCustomPlan,
           emptyMessage: 'You have not created a plan yet.',
         ),
-        const SizedBox(height: 8),
-        Material(
-          color: context.liftBig.card,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: context.liftBig.primary, width: 2),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 22),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'Not sure which plan to use? Get a recommendation.',
-                        style: TextStyle(
-                          color: context.liftBig.foreground,
-                          fontSize: 24,
-                          fontWeight: FontWeight.w800,
-                          height: 1.25,
-                        ),
-                      ),
-                    ),
-                    if (showQuiz)
-                      IconButton(
-                        tooltip: quizCollapsed ? 'Expand quiz' : 'Collapse quiz',
-                        onPressed: onToggleQuizCollapsed,
-                        icon: AnimatedRotation(
-                          turns: quizCollapsed ? 0 : 0.5,
-                          duration: LiftBigMotion.medium,
-                          curve: LiftBigMotion.standard,
-                          child: Icon(Icons.expand_more, color: context.liftBig.primary),
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (showQuiz && quizCollapsed)
-                  OutlinedButton.icon(
-                    onPressed: onToggleQuizCollapsed,
-                    style: OutlinedButton.styleFrom(
-                      minimumSize: const Size.fromHeight(52),
-                      foregroundColor: context.liftBig.primary,
-                      side: BorderSide(color: context.liftBig.primary),
-                      textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
-                    ),
-                    icon: const Icon(Icons.play_arrow_rounded),
-                    label: Text(
-                      step >= quizStepCount
-                          ? 'See your recommendations'
-                          : 'Step ${step + 1} of $quizStepCount · Resume',
-                    ),
-                  )
-                else if (!showQuiz)
-                  FilledButton(
-                    onPressed: onStartQuiz,
-                    style: FilledButton.styleFrom(
-                      minimumSize: const Size.fromHeight(56),
-                      textStyle: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    child: const Text('Get a recommendation'),
-                  )
-                else
-                  _Quiz(
-                    step: step,
-                    answers: answers,
-                    catalog: catalog.quiz,
-                    onBack: onQuizBack,
-                    onChoose: onQuizChoose,
-                    onRestart: onQuizRestart,
-                    workoutsFor: (ids) => augmentForFocus(
-                      [
-                        for (final id in ids)
-                          if (catalog.workoutById(id) != null)
-                            catalog.workoutById(id)!,
-                      ],
-                      answers.focus,
-                      catalog.lifts,
-                    ),
-                    onLog: onLogWorkout,
-                    onSchedulePlan: onSchedulePlan,
-                  ),
-              ],
+        LiftBigSectionCard(
+          title: 'Get a recommendation',
+          children: [
+            Text(
+              'Not sure which plan to use? Answer a few questions and we will suggest one.',
+              style: TextStyle(color: colors.muted, height: 1.35),
             ),
-          ),
+            const SizedBox(height: 12),
+            if (showQuiz)
+              Align(
+                alignment: Alignment.centerRight,
+                child: IconButton(
+                  tooltip: quizCollapsed ? 'Expand quiz' : 'Collapse quiz',
+                  onPressed: onToggleQuizCollapsed,
+                  icon: AnimatedRotation(
+                    turns: quizCollapsed ? 0 : 0.5,
+                    duration: LiftBigMotion.medium,
+                    curve: LiftBigMotion.standard,
+                    child: Icon(Icons.expand_more, color: colors.primary),
+                  ),
+                ),
+              ),
+            if (showQuiz && quizCollapsed)
+              OutlinedButton.icon(
+                onPressed: onToggleQuizCollapsed,
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  foregroundColor: colors.primary,
+                  side: BorderSide(color: colors.border),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                icon: const Icon(Icons.play_arrow_rounded),
+                label: Text(
+                  step >= quizStepCount
+                      ? 'See your recommendations'
+                      : 'Step ${step + 1} of $quizStepCount · Resume',
+                ),
+              )
+            else if (!showQuiz)
+              FilledButton(
+                onPressed: onStartQuiz,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52),
+                  textStyle: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                child: const Text('Get a recommendation'),
+              )
+            else
+              _Quiz(
+                step: step,
+                answers: answers,
+                catalog: catalog.quiz,
+                onBack: onQuizBack,
+                onChoose: onQuizChoose,
+                onRestart: onQuizRestart,
+                workoutsFor: (ids) => augmentForFocus(
+                  [
+                    for (final id in ids)
+                      if (catalog.workoutById(id) != null)
+                        catalog.workoutById(id)!,
+                  ],
+                  answers.focus,
+                  catalog.lifts,
+                ),
+                onLog: onLogWorkout,
+                onSchedulePlan: onSchedulePlan,
+              ),
+          ],
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 4),
         FilledButton.icon(
           onPressed: onOpenShuffle,
           style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(56),
-            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            minimumSize: const Size.fromHeight(52),
+            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.shuffle),
           label: const Text('Workout Shuffle'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: onBuildPlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(56),
-            foregroundColor: context.liftBig.primary,
-            side: BorderSide(color: context.liftBig.border),
-            backgroundColor: context.liftBig.card,
-            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            minimumSize: const Size.fromHeight(52),
+            foregroundColor: colors.primary,
+            side: BorderSide(color: colors.border),
+            backgroundColor: colors.card,
+            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.edit),
           label: const Text('Build Your Own Plan'),
         ),
-        const SizedBox(height: 12),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: onPastePlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(56),
-            foregroundColor: context.liftBig.primary,
-            side: BorderSide(color: context.liftBig.border),
-            backgroundColor: context.liftBig.card,
-            textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            minimumSize: const Size.fromHeight(52),
+            foregroundColor: colors.primary,
+            side: BorderSide(color: colors.border),
+            backgroundColor: colors.card,
+            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.content_paste),
           label: const Text('Paste a plan'),
@@ -754,57 +827,85 @@ class _PlansBody extends StatelessWidget {
   }
 }
 
-class _CalendarPlanHeader extends StatelessWidget {
-  const _CalendarPlanHeader({required this.planName, required this.onChange});
+class _CurrentPlanAction {
+  const _CurrentPlanAction.change() : editPlan = null;
+  const _CurrentPlanAction.edit(this.editPlan);
+
+  final PremadePlan? editPlan;
+}
+
+class _CurrentPlanHeader extends StatelessWidget {
+  const _CurrentPlanHeader({required this.planName, required this.onTap});
 
   final String? planName;
-  final VoidCallback onChange;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.liftBig;
     final name = planName?.trim();
-    final showing = name == null || name.isEmpty ? 'No plan on the calendar.' : name;
+    final showing =
+        name == null || name.isEmpty ? 'No current plan.' : name;
     return Material(
-      color: context.liftBig.card,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(color: context.liftBig.primary, width: 1.5),
-      ),
+      color: Colors.transparent,
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onChange,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Calendar Plan',
-                style: TextStyle(
-                  color: context.liftBig.muted,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                showing,
-                style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Icon(Icons.edit_calendar_outlined, size: 18, color: context.liftBig.primary),
-                  const SizedBox(width: 6),
-                  Text(
-                    'Tap to change the plan.',
-                    style: TextStyle(
-                      color: context.liftBig.primary,
-                      fontWeight: FontWeight.w700,
-                    ),
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: colors.primary.withValues(alpha: 0.5)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                colors.primary.withValues(alpha: 0.22),
+                colors.card,
+              ],
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Current Plan',
+                  style: TextStyle(
+                    color: colors.muted,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
                   ),
-                ],
-              ),
-            ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  showing,
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w900,
+                    height: 1.15,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Icon(
+                      Icons.touch_app_outlined,
+                      size: 18,
+                      color: colors.primary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Tap to change or edit.',
+                      style: TextStyle(
+                        color: colors.primary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -829,53 +930,69 @@ class _PlanTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 8),
-      child: ExpansionTile(
-        leading: IconButton(
-          tooltip: favorited ? 'Remove Favorite' : 'Favorite Plan',
-          visualDensity: VisualDensity.compact,
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
-          onPressed: () {
-            onFavoriteChanged(plan.id, !favorited);
-          },
-          icon: Icon(
-            favorited ? Icons.star : Icons.star_border,
-            color: favorited ? context.liftBig.primary : context.liftBig.foreground,
+    final colors = context.liftBig;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.cardInner,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: colors.border),
+        ),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+            childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            leading: IconButton(
+              tooltip: favorited ? 'Remove Favorite' : 'Favorite Plan',
+              visualDensity: VisualDensity.compact,
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+              onPressed: () {
+                onFavoriteChanged(plan.id, !favorited);
+              },
+              icon: Icon(
+                favorited ? Icons.star : Icons.star_border,
+                color: favorited ? colors.primary : colors.foreground,
+              ),
+            ),
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    plan.name,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+                if (onEdit != null)
+                  IconButton(
+                    tooltip: 'Edit Plan',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onEdit,
+                    icon: Icon(Icons.edit_outlined, color: colors.primary),
+                  ),
+              ],
+            ),
+            subtitle: Text(
+              '${plan.workouts.length} workouts'
+              '${plan.purpose.isEmpty ? '' : ' · ${plan.purpose}'}',
+              style: TextStyle(color: colors.muted, height: 1.35),
+            ),
+            children: [
+              for (var i = 0; i < plan.workouts.length; i++)
+                PlanWorkoutRow(
+                  key: ValueKey('${plan.workouts[i].id}:$i'),
+                  workout: plan.workouts[i],
+                  trailing: IconButton(
+                    tooltip: 'Add to a day',
+                    onPressed: () => onLog(plan.workouts[i], plan.name),
+                    icon: const Icon(Icons.add),
+                  ),
+                ),
+            ],
           ),
         ),
-        title: Row(
-          children: [
-            Expanded(
-              child: Text(plan.name, style: const TextStyle(fontWeight: FontWeight.w700)),
-            ),
-            if (onEdit != null)
-              IconButton(
-                tooltip: 'Edit Plan',
-                visualDensity: VisualDensity.compact,
-                onPressed: onEdit,
-                icon: Icon(Icons.edit_outlined, color: context.liftBig.primary),
-              ),
-          ],
-        ),
-        subtitle: Text(
-          '${plan.workouts.length} workouts'
-          '${plan.purpose.isEmpty ? '' : ' · ${plan.purpose}'}',
-          style:  TextStyle(color: context.liftBig.muted),
-        ),
-        children: [
-          for (var i = 0; i < plan.workouts.length; i++)
-            PlanWorkoutRow(
-              key: ValueKey('${plan.workouts[i].id}:$i'),
-              workout: plan.workouts[i],
-              trailing: IconButton(
-                tooltip: 'Add to a day',
-                onPressed: () => onLog(plan.workouts[i], plan.name),
-                icon: const Icon(Icons.add),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -1355,68 +1472,104 @@ class _SearchablePlanSectionState extends State<_SearchablePlanSection> {
         if (planMatchesSearch(plan, widget.catalog, query)) plan,
     ], widget.favoritePlanIds);
 
+    final colors = context.liftBig;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Material(
-        color: context.liftBig.card,
-        shape: RoundedRectangleBorder(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: colors.card,
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: context.liftBig.primary, width: 1.5),
+          border: Border.all(color: colors.border),
         ),
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
             initiallyExpanded: false,
-            tilePadding: const EdgeInsets.symmetric(horizontal: 16),
+            tilePadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-            iconColor: context.liftBig.primary,
-            collapsedIconColor: context.liftBig.primary,
-            title: Text(
-              widget.title,
-              style: TextStyle(
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-                color: context.liftBig.primary,
-              ),
+            iconColor: colors.primary,
+            collapsedIconColor: colors.primary,
+            title: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.title,
+                    style: TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w800,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${widget.plans.length}',
+                    style: TextStyle(
+                      color: colors.primary,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              ],
             ),
-        children: [
-          TextField(
-            controller: _search,
-            decoration: const InputDecoration(
-              hintText: 'Search plans.',
-              prefixIcon: Icon(Icons.search),
-            ),
-            onChanged: (_) => setState(() {}),
-          ),
-          const SizedBox(height: 8),
-          if (widget.header != null) widget.header!,
-          if (filtered.isEmpty && widget.plans.isNotEmpty)
-             Padding(
-              padding: EdgeInsets.only(bottom: 12),
-              child: Text(
-                'No plans match your search.',
-                style: TextStyle(color: context.liftBig.muted),
+            children: [
+              TextField(
+                controller: _search,
+                decoration: InputDecoration(
+                  hintText: 'Search plans.',
+                  prefixIcon: const Icon(Icons.search),
+                  isDense: true,
+                  suffixIcon: query.trim().isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          onPressed: () {
+                            _search.clear();
+                            setState(() {});
+                          },
+                          icon: const Icon(Icons.clear),
+                        ),
+                ),
+                onChanged: (_) => setState(() {}),
               ),
-            )
-          else if (filtered.isEmpty && widget.emptyMessage != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(
-                widget.emptyMessage!,
-                style:  TextStyle(color: context.liftBig.muted),
-              ),
-            )
-          else
-            for (final plan in filtered)
-              _PlanTile(
-                plan: plan,
-                onLog: widget.onLog,
-                favorited: widget.favoritePlanIds.contains(plan.id),
-                onFavoriteChanged: widget.onFavoriteChanged,
-                onEdit: widget.onEditPlan == null
-                    ? null
-                    : () => widget.onEditPlan!(plan),
-              ),
+              const SizedBox(height: 8),
+              if (widget.header != null) widget.header!,
+              if (filtered.isEmpty && widget.plans.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    'No plans match your search.',
+                    style: TextStyle(color: colors.muted, height: 1.35),
+                  ),
+                )
+              else if (filtered.isEmpty && widget.emptyMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    widget.emptyMessage!,
+                    style: TextStyle(color: colors.muted, height: 1.35),
+                  ),
+                )
+              else
+                for (final plan in filtered)
+                  _PlanTile(
+                    plan: plan,
+                    onLog: widget.onLog,
+                    favorited: widget.favoritePlanIds.contains(plan.id),
+                    onFavoriteChanged: widget.onFavoriteChanged,
+                    onEdit: widget.onEditPlan == null
+                        ? null
+                        : () => widget.onEditPlan!(plan),
+                  ),
             ],
           ),
         ),

@@ -18,6 +18,7 @@ class LibraryLift {
     required this.tutorialUrl,
     required this.isCardio,
     required this.repBasedCore,
+    this.iconKey,
   });
 
   final String id;
@@ -32,6 +33,9 @@ class LibraryLift {
   final String tutorialUrl;
   final bool isCardio;
   final bool repBasedCore;
+
+  /// Optional custom-library icon key (see [liftTypeIcon]).
+  final String? iconKey;
 
   bool get isCore => muscleGroups.contains('core') || repBasedCore;
 }

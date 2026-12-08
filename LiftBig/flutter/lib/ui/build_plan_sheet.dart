@@ -18,6 +18,7 @@ import 'liftbig_sheet.dart';
 import 'motion.dart';
 import 'pyramid_sheet.dart';
 import 'set_value_sheet.dart';
+import 'workout_shuffle_sheet.dart';
 
 /// Returns true when a plan was saved into `templates_json`.
 Future<bool> showBuildPlanSheet(
@@ -66,6 +67,41 @@ Future<bool> showPastePlanSheet(
     journal: journal,
     initial: parsed,
   );
+}
+
+/// Paste UI for one day: returns a workout ready to log, without saving a plan.
+Future<CatalogWorkout?> showPasteWorkoutForDaySheet(
+  BuildContext context, {
+  required LiftBigCatalog catalog,
+  required JournalRepository journal,
+}) async {
+  final pasted = await showLiftBigSheet<_PasteResult>(
+    context,
+    builder: (context) => sheetAboveKeyboard(
+      context,
+      _PastePlanSheet(
+        journal: journal,
+        title: 'Paste a plan',
+        detail:
+            'Paste your workout here, one lift on each line. If the notes are a mess, tap the "i" on the top right of this page, copy the prompt, and have any AI rewrite them. Then paste what it gives you into this box.',
+        hintText:
+            'Example (replace with yours)\nBench Press 3x8-12 @ 185\nRest 90s\nA1. Pull-Up 3x8\nA2. Dumbbell Curl 3x12 @ 30',
+        boxName: 'Paste a plan',
+        singleWorkout: true,
+      ),
+    ),
+  );
+  if (pasted == null || !context.mounted) return null;
+  final parsed = parsePastedPlan(
+    pasted.text,
+    catalog.lifts,
+    mode: PasteMode.singleWorkout,
+  );
+  if (parsed == null || parsed.workouts.isEmpty) {
+    showLiftBigNotice(context, 'No exercises were found in that text.');
+    return null;
+  }
+  return catalogWorkoutFromBuilt(parsed.workouts.first, id: 'pasted');
 }
 
 class LiftChoice {
@@ -348,6 +384,31 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
       final exercise = _DraftExercise();
       _applyChoice(exercise, choice);
       workout.exercises.add(exercise);
+      workout.collapsed = false;
+    });
+  }
+
+  Future<void> _shuffleInto(_DraftWorkout workout) async {
+    final result = await showDayShuffleSheet(
+      context,
+      catalog: widget.catalog,
+    );
+    if (result == null || !mounted) return;
+    setState(() {
+      for (final lift in result.lifts) {
+        if (lift.isCardio) {
+          workout.exercises.add(
+            _DraftExercise(
+              lift: lift,
+              sets: '1',
+              reps: '30',
+              holdSeconds: 30,
+            ),
+          );
+        } else {
+          workout.exercises.add(_DraftExercise(lift: lift));
+        }
+      }
       workout.collapsed = false;
     });
   }
@@ -684,6 +745,14 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
       return;
     }
     setState(() => _saving = true);
+    for (final workout in built) {
+      for (final exercise in workout.exercises) {
+        final custom = exercise.customName?.trim() ?? '';
+        if (exercise.lift == null && custom.isNotEmpty) {
+          await widget.journal.upsertCustomLiftByName(name: custom);
+        }
+      }
+    }
     await widget.journal.saveTemplatesJson(payload);
     if (!mounted) return;
     liftBigConfirmHaptic();
@@ -746,6 +815,7 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
                     onChanged: () => setState(() {}),
                     onAddExercise: () => _addExercise(_workouts[i]),
                     onPaste: () => _pasteInto(_workouts[i]),
+                    onShuffle: () => _shuffleInto(_workouts[i]),
                     onAction: (index, action) =>
                         _runAction(_workouts[i], index, action),
                     onInfo: _openInfo,
@@ -1077,6 +1147,7 @@ class _WorkoutEditor extends StatelessWidget {
     required this.onChanged,
     required this.onAddExercise,
     required this.onPaste,
+    required this.onShuffle,
     required this.onAction,
     required this.onInfo,
     required this.onRemove,
@@ -1089,6 +1160,7 @@ class _WorkoutEditor extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onAddExercise;
   final VoidCallback onPaste;
+  final VoidCallback onShuffle;
   final void Function(int index, _LiftAction action) onAction;
   final void Function(_DraftExercise exercise, LibraryLift lift) onInfo;
   final VoidCallback onRemove;
@@ -1229,7 +1301,10 @@ class _WorkoutEditor extends StatelessWidget {
                           const SizedBox(height: 10),
                         ],
                         if (workout.exercises.isEmpty)
-                          _EmptyWorkout(onAddExercise: onAddExercise)
+                          _EmptyWorkout(
+                            onAddExercise: onAddExercise,
+                            onShuffle: onShuffle,
+                          )
                         else
                           ..._blockWidgets(context),
                         const SizedBox(height: 10),
@@ -1240,12 +1315,15 @@ class _WorkoutEditor extends StatelessWidget {
                                 onPressed: onAddExercise,
                                 style: FilledButton.styleFrom(
                                   minimumSize: const Size.fromHeight(44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
                                 icon: const Icon(Icons.add_rounded),
-                                label: const Text('Add exercise'),
+                                label: const Text('Add'),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -1254,12 +1332,35 @@ class _WorkoutEditor extends StatelessWidget {
                                 onPressed: onPaste,
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size.fromHeight(44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
                                   ),
                                 ),
-                                icon: const Icon(Icons.content_paste_rounded, size: 18),
+                                icon: const Icon(
+                                  Icons.content_paste_rounded,
+                                  size: 18,
+                                ),
                                 label: const Text('Paste'),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: OutlinedButton.icon(
+                                onPressed: onShuffle,
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(44),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                                icon: const Icon(Icons.shuffle, size: 18),
+                                label: const Text('Shuffle'),
                               ),
                             ),
                           ],
@@ -1346,38 +1447,56 @@ class _WorkoutEditor extends StatelessWidget {
 }
 
 class _EmptyWorkout extends StatelessWidget {
-  const _EmptyWorkout({required this.onAddExercise});
+  const _EmptyWorkout({
+    required this.onAddExercise,
+    required this.onShuffle,
+  });
 
   final VoidCallback onAddExercise;
+  final VoidCallback onShuffle;
 
   @override
   Widget build(BuildContext context) {
     final colors = context.liftBig;
-    return InkWell(
-      onTap: onAddExercise,
-      borderRadius: BorderRadius.circular(14),
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
-        decoration: BoxDecoration(
-          color: colors.cardInner.withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: colors.border),
-        ),
-        child: Column(
-          children: [
-            Icon(Icons.fitness_center_rounded, color: colors.muted),
-            const SizedBox(height: 6),
-            Text(
-              'No exercises yet',
-              style: TextStyle(color: colors.foreground, fontWeight: FontWeight.w700),
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 18, horizontal: 12),
+      decoration: BoxDecoration(
+        color: colors.cardInner.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: colors.border),
+      ),
+      child: Column(
+        children: [
+          Icon(Icons.fitness_center_rounded, color: colors.muted),
+          const SizedBox(height: 6),
+          Text(
+            'No exercises yet',
+            style: TextStyle(
+              color: colors.foreground,
+              fontWeight: FontWeight.w700,
             ),
-            const SizedBox(height: 2),
-            Text(
-              'Add one from the library or paste a list.',
-              style: TextStyle(color: colors.muted, fontSize: 12),
-            ),
-          ],
-        ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            'Add from the library, paste a list, or shuffle a day.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: colors.muted, fontSize: 12),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TextButton(
+                onPressed: onAddExercise,
+                child: const Text('Add exercise'),
+              ),
+              TextButton(
+                onPressed: onShuffle,
+                child: const Text('Shuffle'),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -2035,119 +2154,162 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final reserved = widget.singleWorkout ? 230.0 : 280.0;
-            final fieldHeight = (constraints.maxHeight - reserved).clamp(120.0, 480.0);
+            final hasBound = constraints.hasBoundedHeight &&
+                constraints.maxHeight.isFinite;
+            final available = hasBound ? constraints.maxHeight : 520.0;
+            // Chrome above/below the field: title row, detail, optional
+            // segmented control, line count, button. Shrink the field to
+            // fit — never force a floor that overflows the keyboard.
+            final reserved = widget.singleWorkout ? 168.0 : 220.0;
+            final fieldHeight =
+                (available - reserved).clamp(72.0, 480.0).toDouble();
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        widget.title,
-                        style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: 'AI prompt and format',
-                      onPressed: () => _showFormat(context),
-                      icon: const Icon(Icons.info_outline),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  widget.detail,
-                  style: TextStyle(color: colors.muted, height: 1.35),
-                ),
-                if (!widget.singleWorkout) ...[
-                  const SizedBox(height: 10),
-                  SegmentedButton<PasteMode>(
-                    showSelectedIcon: false,
-                    style: SegmentedButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                      textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
-                    ),
-                    segments: const [
-                      ButtonSegment(value: PasteMode.auto, label: Text('Auto-detect')),
-                      ButtonSegment(value: PasteMode.singleWorkout, label: Text('One workout')),
-                      ButtonSegment(
-                        value: PasteMode.multipleWorkouts,
-                        label: Text('Several'),
-                      ),
-                    ],
-                    selected: {_mode},
-                    onSelectionChanged: (value) => setState(() => _mode = value.first),
-                  ),
-                ],
-                const SizedBox(height: 12),
-                SizedBox(
-                  height: fieldHeight,
-                  child: TextField(
-                    controller: _text,
-                    autofocus: true,
-                    expands: true,
-                    minLines: null,
-                    maxLines: null,
-                    textAlignVertical: TextAlignVertical.top,
-                    textCapitalization: TextCapitalization.sentences,
-                    style: TextStyle(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w600,
-                      height: 1.4,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: widget.hintText,
-                      hintStyle: TextStyle(
-                        color: colors.muted.withValues(alpha: 0.45),
-                        fontStyle: FontStyle.italic,
-                        height: 1.4,
-                      ),
-                      alignLabelWithHint: true,
-                      filled: true,
-                      fillColor: hasText
-                          ? colors.cardInner
-                          : colors.cardInner.withValues(alpha: 0.5),
-                      border: boxBorder,
-                      enabledBorder: boxBorder,
-                      focusedBorder: boxBorder.copyWith(
-                        borderSide: BorderSide(color: colors.primary, width: 2),
-                      ),
-                    ),
-                    onTap: scheduleRevealFocusedField,
-                  ),
-                ),
-                AnimatedSwitcher(
-                  duration: LiftBigMotion.quick,
-                  child: hasText
-                      ? Padding(
-                          key: const ValueKey('count'),
-                          padding: const EdgeInsets.only(top: 6),
-                          child: Row(
-                            children: [
-                              Icon(Icons.check_circle_rounded, size: 16, color: colors.primary),
-                              const SizedBox(width: 6),
-                              Expanded(
-                                child: Text(
-                                  lineCount == 1 ? '1 line pasted' : '$lineCount lines pasted',
-                                  style: TextStyle(
-                                    color: colors.foreground,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13,
-                                  ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: EdgeInsets.zero,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                widget.title,
+                                style: const TextStyle(
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              TextButton(
-                                onPressed: _text.clear,
-                                style: TextButton.styleFrom(
-                                  visualDensity: VisualDensity.compact,
-                                ),
-                                child: const Text('Clear'),
+                            ),
+                            IconButton(
+                              tooltip: 'AI prompt and format',
+                              onPressed: () => _showFormat(context),
+                              icon: const Icon(Icons.info_outline),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.detail,
+                          style: TextStyle(color: colors.muted, height: 1.35),
+                        ),
+                        if (!widget.singleWorkout) ...[
+                          const SizedBox(height: 10),
+                          SegmentedButton<PasteMode>(
+                            showSelectedIcon: false,
+                            style: SegmentedButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            segments: const [
+                              ButtonSegment(
+                                value: PasteMode.auto,
+                                label: Text('Auto-detect'),
+                              ),
+                              ButtonSegment(
+                                value: PasteMode.singleWorkout,
+                                label: Text('One workout'),
+                              ),
+                              ButtonSegment(
+                                value: PasteMode.multipleWorkouts,
+                                label: Text('Several'),
                               ),
                             ],
+                            selected: {_mode},
+                            onSelectionChanged: (value) =>
+                                setState(() => _mode = value.first),
                           ),
-                        )
-                      : const SizedBox(key: ValueKey('none'), height: 6),
+                        ],
+                        const SizedBox(height: 12),
+                        SizedBox(
+                          height: fieldHeight,
+                          child: TextField(
+                            controller: _text,
+                            autofocus: true,
+                            expands: true,
+                            minLines: null,
+                            maxLines: null,
+                            textAlignVertical: TextAlignVertical.top,
+                            textCapitalization: TextCapitalization.sentences,
+                            style: TextStyle(
+                              color: colors.foreground,
+                              fontWeight: FontWeight.w600,
+                              height: 1.4,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: widget.hintText,
+                              hintMaxLines: 6,
+                              hintStyle: TextStyle(
+                                color: colors.muted.withValues(alpha: 0.45),
+                                fontStyle: FontStyle.italic,
+                                height: 1.4,
+                              ),
+                              alignLabelWithHint: true,
+                              filled: true,
+                              fillColor: hasText
+                                  ? colors.cardInner
+                                  : colors.cardInner.withValues(alpha: 0.5),
+                              border: boxBorder,
+                              enabledBorder: boxBorder,
+                              focusedBorder: boxBorder.copyWith(
+                                borderSide: BorderSide(
+                                  color: colors.primary,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
+                            onTap: scheduleRevealFocusedField,
+                          ),
+                        ),
+                        AnimatedSwitcher(
+                          duration: LiftBigMotion.quick,
+                          child: hasText
+                              ? Padding(
+                                  key: const ValueKey('count'),
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Row(
+                                    children: [
+                                      Icon(
+                                        Icons.check_circle_rounded,
+                                        size: 16,
+                                        color: colors.primary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          lineCount == 1
+                                              ? '1 line pasted'
+                                              : '$lineCount lines pasted',
+                                          style: TextStyle(
+                                            color: colors.foreground,
+                                            fontWeight: FontWeight.w700,
+                                            fontSize: 13,
+                                          ),
+                                        ),
+                                      ),
+                                      TextButton(
+                                        onPressed: _text.clear,
+                                        style: TextButton.styleFrom(
+                                          visualDensity: VisualDensity.compact,
+                                        ),
+                                        child: const Text('Clear'),
+                                      ),
+                                    ],
+                                  ),
+                                )
+                              : const SizedBox(
+                                  key: ValueKey('none'),
+                                  height: 6,
+                                ),
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 FilledButton(
@@ -2157,8 +2319,12 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
                           _PasteResult(_text.text.trim(), _mode),
                         )
                       : null,
-                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                  child: Text(widget.singleWorkout ? 'Read exercises' : 'Read plan'),
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48),
+                  ),
+                  child: Text(
+                    widget.singleWorkout ? 'Read exercises' : 'Read plan',
+                  ),
                 ),
               ],
             );

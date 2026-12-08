@@ -3012,6 +3012,616 @@ class DeletedDaysCompanion extends UpdateCompanion<DeletedDay> {
   }
 }
 
+class $CustomLiftsTable extends CustomLifts
+    with TableInfo<$CustomLiftsTable, CustomLift> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CustomLiftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _muscleGroupsJsonMeta = const VerificationMeta(
+    'muscleGroupsJson',
+  );
+  @override
+  late final GeneratedColumn<String> muscleGroupsJson = GeneratedColumn<String>(
+    'muscle_groups_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _tagsJsonMeta = const VerificationMeta(
+    'tagsJson',
+  );
+  @override
+  late final GeneratedColumn<String> tagsJson = GeneratedColumn<String>(
+    'tags_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _equipmentMeta = const VerificationMeta(
+    'equipment',
+  );
+  @override
+  late final GeneratedColumn<String> equipment = GeneratedColumn<String>(
+    'equipment',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _summaryMeta = const VerificationMeta(
+    'summary',
+  );
+  @override
+  late final GeneratedColumn<String> summary = GeneratedColumn<String>(
+    'summary',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _isCardioMeta = const VerificationMeta(
+    'isCardio',
+  );
+  @override
+  late final GeneratedColumn<bool> isCardio = GeneratedColumn<bool>(
+    'is_cardio',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("is_cardio" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _iconKeyMeta = const VerificationMeta(
+    'iconKey',
+  );
+  @override
+  late final GeneratedColumn<String> iconKey = GeneratedColumn<String>(
+    'icon_key',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('custom'),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta(
+    'createdAt',
+  );
+  @override
+  late final GeneratedColumn<String> createdAt = GeneratedColumn<String>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<String> updatedAt = GeneratedColumn<String>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    muscleGroupsJson,
+    tagsJson,
+    equipment,
+    summary,
+    isCardio,
+    iconKey,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'custom_lifts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<CustomLift> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('muscle_groups_json')) {
+      context.handle(
+        _muscleGroupsJsonMeta,
+        muscleGroupsJson.isAcceptableOrUnknown(
+          data['muscle_groups_json']!,
+          _muscleGroupsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tags_json')) {
+      context.handle(
+        _tagsJsonMeta,
+        tagsJson.isAcceptableOrUnknown(data['tags_json']!, _tagsJsonMeta),
+      );
+    }
+    if (data.containsKey('equipment')) {
+      context.handle(
+        _equipmentMeta,
+        equipment.isAcceptableOrUnknown(data['equipment']!, _equipmentMeta),
+      );
+    }
+    if (data.containsKey('summary')) {
+      context.handle(
+        _summaryMeta,
+        summary.isAcceptableOrUnknown(data['summary']!, _summaryMeta),
+      );
+    }
+    if (data.containsKey('is_cardio')) {
+      context.handle(
+        _isCardioMeta,
+        isCardio.isAcceptableOrUnknown(data['is_cardio']!, _isCardioMeta),
+      );
+    }
+    if (data.containsKey('icon_key')) {
+      context.handle(
+        _iconKeyMeta,
+        iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta),
+      );
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(
+        _createdAtMeta,
+        createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  CustomLift map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CustomLift(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      muscleGroupsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}muscle_groups_json'],
+      )!,
+      tagsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tags_json'],
+      )!,
+      equipment: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}equipment'],
+      )!,
+      summary: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}summary'],
+      )!,
+      isCardio: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}is_cardio'],
+      )!,
+      iconKey: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}icon_key'],
+      )!,
+      createdAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}created_at'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $CustomLiftsTable createAlias(String alias) {
+    return $CustomLiftsTable(attachedDatabase, alias);
+  }
+}
+
+class CustomLift extends DataClass implements Insertable<CustomLift> {
+  final String id;
+  final String name;
+
+  /// JSON array of muscle group keys (e.g. `["chest","triceps"]`).
+  final String muscleGroupsJson;
+
+  /// JSON array of display tags (e.g. `["Compound","Push"]`).
+  final String tagsJson;
+  final String equipment;
+  final String summary;
+  final bool isCardio;
+
+  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport, custom.
+  final String iconKey;
+
+  /// ISO-8601 timestamps for sort / sync.
+  final String createdAt;
+  final String updatedAt;
+  const CustomLift({
+    required this.id,
+    required this.name,
+    required this.muscleGroupsJson,
+    required this.tagsJson,
+    required this.equipment,
+    required this.summary,
+    required this.isCardio,
+    required this.iconKey,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['muscle_groups_json'] = Variable<String>(muscleGroupsJson);
+    map['tags_json'] = Variable<String>(tagsJson);
+    map['equipment'] = Variable<String>(equipment);
+    map['summary'] = Variable<String>(summary);
+    map['is_cardio'] = Variable<bool>(isCardio);
+    map['icon_key'] = Variable<String>(iconKey);
+    map['created_at'] = Variable<String>(createdAt);
+    map['updated_at'] = Variable<String>(updatedAt);
+    return map;
+  }
+
+  CustomLiftsCompanion toCompanion(bool nullToAbsent) {
+    return CustomLiftsCompanion(
+      id: Value(id),
+      name: Value(name),
+      muscleGroupsJson: Value(muscleGroupsJson),
+      tagsJson: Value(tagsJson),
+      equipment: Value(equipment),
+      summary: Value(summary),
+      isCardio: Value(isCardio),
+      iconKey: Value(iconKey),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory CustomLift.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CustomLift(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      muscleGroupsJson: serializer.fromJson<String>(json['muscleGroupsJson']),
+      tagsJson: serializer.fromJson<String>(json['tagsJson']),
+      equipment: serializer.fromJson<String>(json['equipment']),
+      summary: serializer.fromJson<String>(json['summary']),
+      isCardio: serializer.fromJson<bool>(json['isCardio']),
+      iconKey: serializer.fromJson<String>(json['iconKey']),
+      createdAt: serializer.fromJson<String>(json['createdAt']),
+      updatedAt: serializer.fromJson<String>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'muscleGroupsJson': serializer.toJson<String>(muscleGroupsJson),
+      'tagsJson': serializer.toJson<String>(tagsJson),
+      'equipment': serializer.toJson<String>(equipment),
+      'summary': serializer.toJson<String>(summary),
+      'isCardio': serializer.toJson<bool>(isCardio),
+      'iconKey': serializer.toJson<String>(iconKey),
+      'createdAt': serializer.toJson<String>(createdAt),
+      'updatedAt': serializer.toJson<String>(updatedAt),
+    };
+  }
+
+  CustomLift copyWith({
+    String? id,
+    String? name,
+    String? muscleGroupsJson,
+    String? tagsJson,
+    String? equipment,
+    String? summary,
+    bool? isCardio,
+    String? iconKey,
+    String? createdAt,
+    String? updatedAt,
+  }) => CustomLift(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    muscleGroupsJson: muscleGroupsJson ?? this.muscleGroupsJson,
+    tagsJson: tagsJson ?? this.tagsJson,
+    equipment: equipment ?? this.equipment,
+    summary: summary ?? this.summary,
+    isCardio: isCardio ?? this.isCardio,
+    iconKey: iconKey ?? this.iconKey,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  CustomLift copyWithCompanion(CustomLiftsCompanion data) {
+    return CustomLift(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      muscleGroupsJson: data.muscleGroupsJson.present
+          ? data.muscleGroupsJson.value
+          : this.muscleGroupsJson,
+      tagsJson: data.tagsJson.present ? data.tagsJson.value : this.tagsJson,
+      equipment: data.equipment.present ? data.equipment.value : this.equipment,
+      summary: data.summary.present ? data.summary.value : this.summary,
+      isCardio: data.isCardio.present ? data.isCardio.value : this.isCardio,
+      iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomLift(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('muscleGroupsJson: $muscleGroupsJson, ')
+          ..write('tagsJson: $tagsJson, ')
+          ..write('equipment: $equipment, ')
+          ..write('summary: $summary, ')
+          ..write('isCardio: $isCardio, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    muscleGroupsJson,
+    tagsJson,
+    equipment,
+    summary,
+    isCardio,
+    iconKey,
+    createdAt,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CustomLift &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.muscleGroupsJson == this.muscleGroupsJson &&
+          other.tagsJson == this.tagsJson &&
+          other.equipment == this.equipment &&
+          other.summary == this.summary &&
+          other.isCardio == this.isCardio &&
+          other.iconKey == this.iconKey &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> muscleGroupsJson;
+  final Value<String> tagsJson;
+  final Value<String> equipment;
+  final Value<String> summary;
+  final Value<bool> isCardio;
+  final Value<String> iconKey;
+  final Value<String> createdAt;
+  final Value<String> updatedAt;
+  final Value<int> rowid;
+  const CustomLiftsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.muscleGroupsJson = const Value.absent(),
+    this.tagsJson = const Value.absent(),
+    this.equipment = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.isCardio = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  CustomLiftsCompanion.insert({
+    required String id,
+    required String name,
+    this.muscleGroupsJson = const Value.absent(),
+    this.tagsJson = const Value.absent(),
+    this.equipment = const Value.absent(),
+    this.summary = const Value.absent(),
+    this.isCardio = const Value.absent(),
+    this.iconKey = const Value.absent(),
+    required String createdAt,
+    required String updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<CustomLift> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? muscleGroupsJson,
+    Expression<String>? tagsJson,
+    Expression<String>? equipment,
+    Expression<String>? summary,
+    Expression<bool>? isCardio,
+    Expression<String>? iconKey,
+    Expression<String>? createdAt,
+    Expression<String>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (muscleGroupsJson != null) 'muscle_groups_json': muscleGroupsJson,
+      if (tagsJson != null) 'tags_json': tagsJson,
+      if (equipment != null) 'equipment': equipment,
+      if (summary != null) 'summary': summary,
+      if (isCardio != null) 'is_cardio': isCardio,
+      if (iconKey != null) 'icon_key': iconKey,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  CustomLiftsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? muscleGroupsJson,
+    Value<String>? tagsJson,
+    Value<String>? equipment,
+    Value<String>? summary,
+    Value<bool>? isCardio,
+    Value<String>? iconKey,
+    Value<String>? createdAt,
+    Value<String>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return CustomLiftsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      muscleGroupsJson: muscleGroupsJson ?? this.muscleGroupsJson,
+      tagsJson: tagsJson ?? this.tagsJson,
+      equipment: equipment ?? this.equipment,
+      summary: summary ?? this.summary,
+      isCardio: isCardio ?? this.isCardio,
+      iconKey: iconKey ?? this.iconKey,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (muscleGroupsJson.present) {
+      map['muscle_groups_json'] = Variable<String>(muscleGroupsJson.value);
+    }
+    if (tagsJson.present) {
+      map['tags_json'] = Variable<String>(tagsJson.value);
+    }
+    if (equipment.present) {
+      map['equipment'] = Variable<String>(equipment.value);
+    }
+    if (summary.present) {
+      map['summary'] = Variable<String>(summary.value);
+    }
+    if (isCardio.present) {
+      map['is_cardio'] = Variable<bool>(isCardio.value);
+    }
+    if (iconKey.present) {
+      map['icon_key'] = Variable<String>(iconKey.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<String>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<String>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CustomLiftsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('muscleGroupsJson: $muscleGroupsJson, ')
+          ..write('tagsJson: $tagsJson, ')
+          ..write('equipment: $equipment, ')
+          ..write('summary: $summary, ')
+          ..write('isCardio: $isCardio, ')
+          ..write('iconKey: $iconKey, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -3020,6 +3630,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $WorkoutSetsTable workoutSets = $WorkoutSetsTable(this);
   late final $LocalSettingsTable localSettings = $LocalSettingsTable(this);
   late final $DeletedDaysTable deletedDays = $DeletedDaysTable(this);
+  late final $CustomLiftsTable customLifts = $CustomLiftsTable(this);
   late final Index idxDaysUpdatedAt = Index(
     'idx_days_updated_at',
     'CREATE INDEX idx_days_updated_at ON days (updated_at)',
@@ -3042,6 +3653,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     workoutSets,
     localSettings,
     deletedDays,
+    customLifts,
     idxDaysUpdatedAt,
     idxExercisesDateKey,
     idxSetsExerciseId,
@@ -4923,6 +5535,312 @@ typedef $$DeletedDaysTableProcessedTableManager =
       DeletedDay,
       PrefetchHooks Function()
     >;
+typedef $$CustomLiftsTableCreateCompanionBuilder =
+    CustomLiftsCompanion Function({
+      required String id,
+      required String name,
+      Value<String> muscleGroupsJson,
+      Value<String> tagsJson,
+      Value<String> equipment,
+      Value<String> summary,
+      Value<bool> isCardio,
+      Value<String> iconKey,
+      required String createdAt,
+      required String updatedAt,
+      Value<int> rowid,
+    });
+typedef $$CustomLiftsTableUpdateCompanionBuilder =
+    CustomLiftsCompanion Function({
+      Value<String> id,
+      Value<String> name,
+      Value<String> muscleGroupsJson,
+      Value<String> tagsJson,
+      Value<String> equipment,
+      Value<String> summary,
+      Value<bool> isCardio,
+      Value<String> iconKey,
+      Value<String> createdAt,
+      Value<String> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$CustomLiftsTableFilterComposer
+    extends Composer<_$AppDatabase, $CustomLiftsTable> {
+  $$CustomLiftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get muscleGroupsJson => $composableBuilder(
+    column: $table.muscleGroupsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tagsJson => $composableBuilder(
+    column: $table.tagsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get isCardio => $composableBuilder(
+    column: $table.isCardio,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$CustomLiftsTableOrderingComposer
+    extends Composer<_$AppDatabase, $CustomLiftsTable> {
+  $$CustomLiftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get muscleGroupsJson => $composableBuilder(
+    column: $table.muscleGroupsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tagsJson => $composableBuilder(
+    column: $table.tagsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get equipment => $composableBuilder(
+    column: $table.equipment,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get summary => $composableBuilder(
+    column: $table.summary,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get isCardio => $composableBuilder(
+    column: $table.isCardio,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get iconKey => $composableBuilder(
+    column: $table.iconKey,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get createdAt => $composableBuilder(
+    column: $table.createdAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$CustomLiftsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $CustomLiftsTable> {
+  $$CustomLiftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get muscleGroupsJson => $composableBuilder(
+    column: $table.muscleGroupsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tagsJson =>
+      $composableBuilder(column: $table.tagsJson, builder: (column) => column);
+
+  GeneratedColumn<String> get equipment =>
+      $composableBuilder(column: $table.equipment, builder: (column) => column);
+
+  GeneratedColumn<String> get summary =>
+      $composableBuilder(column: $table.summary, builder: (column) => column);
+
+  GeneratedColumn<bool> get isCardio =>
+      $composableBuilder(column: $table.isCardio, builder: (column) => column);
+
+  GeneratedColumn<String> get iconKey =>
+      $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
+  GeneratedColumn<String> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<String> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$CustomLiftsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CustomLiftsTable,
+          CustomLift,
+          $$CustomLiftsTableFilterComposer,
+          $$CustomLiftsTableOrderingComposer,
+          $$CustomLiftsTableAnnotationComposer,
+          $$CustomLiftsTableCreateCompanionBuilder,
+          $$CustomLiftsTableUpdateCompanionBuilder,
+          (
+            CustomLift,
+            BaseReferences<_$AppDatabase, $CustomLiftsTable, CustomLift>,
+          ),
+          CustomLift,
+          PrefetchHooks Function()
+        > {
+  $$CustomLiftsTableTableManager(_$AppDatabase db, $CustomLiftsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$CustomLiftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$CustomLiftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$CustomLiftsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> muscleGroupsJson = const Value.absent(),
+                Value<String> tagsJson = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
+                Value<String> summary = const Value.absent(),
+                Value<bool> isCardio = const Value.absent(),
+                Value<String> iconKey = const Value.absent(),
+                Value<String> createdAt = const Value.absent(),
+                Value<String> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => CustomLiftsCompanion(
+                id: id,
+                name: name,
+                muscleGroupsJson: muscleGroupsJson,
+                tagsJson: tagsJson,
+                equipment: equipment,
+                summary: summary,
+                isCardio: isCardio,
+                iconKey: iconKey,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                Value<String> muscleGroupsJson = const Value.absent(),
+                Value<String> tagsJson = const Value.absent(),
+                Value<String> equipment = const Value.absent(),
+                Value<String> summary = const Value.absent(),
+                Value<bool> isCardio = const Value.absent(),
+                Value<String> iconKey = const Value.absent(),
+                required String createdAt,
+                required String updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => CustomLiftsCompanion.insert(
+                id: id,
+                name: name,
+                muscleGroupsJson: muscleGroupsJson,
+                tagsJson: tagsJson,
+                equipment: equipment,
+                summary: summary,
+                isCardio: isCardio,
+                iconKey: iconKey,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CustomLiftsTable, CustomLift>(table),
+                  BaseReferences<_$AppDatabase, $CustomLiftsTable, CustomLift>(
+                    db,
+                    table,
+                    e,
+                  ),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$CustomLiftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $CustomLiftsTable,
+      CustomLift,
+      $$CustomLiftsTableFilterComposer,
+      $$CustomLiftsTableOrderingComposer,
+      $$CustomLiftsTableAnnotationComposer,
+      $$CustomLiftsTableCreateCompanionBuilder,
+      $$CustomLiftsTableUpdateCompanionBuilder,
+      (
+        CustomLift,
+        BaseReferences<_$AppDatabase, $CustomLiftsTable, CustomLift>,
+      ),
+      CustomLift,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -4936,4 +5854,6 @@ class $AppDatabaseManager {
       $$LocalSettingsTableTableManager(_db, _db.localSettings);
   $$DeletedDaysTableTableManager get deletedDays =>
       $$DeletedDaysTableTableManager(_db, _db.deletedDays);
+  $$CustomLiftsTableTableManager get customLifts =>
+      $$CustomLiftsTableTableManager(_db, _db.customLifts);
 }

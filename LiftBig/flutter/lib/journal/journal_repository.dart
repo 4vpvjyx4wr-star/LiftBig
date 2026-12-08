@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import '../backup/backup_parser.dart';
 import '../health/health_workout.dart';
 import '../theme.dart';
+import '../catalog/custom_library.dart';
 import '../catalog/liftbig_catalog.dart';
 import '../data/app_database.dart';
 import '../date_key.dart';
@@ -506,8 +507,202 @@ class JournalRepository {
       }
     });
     await _clearTombstoneRow(dateKey);
+    if (libraryId == null || libraryId.trim().isEmpty) {
+      await upsertCustomLiftByName(name: trimmed, isCardio: isCardio);
+    }
     _noteLocalWrite();
     await mergeExactLibraryMatchesFromCatalog();
+  }
+
+  Future<List<LibraryLift>> listCustomLifts() async {
+    final rows = await (db.select(
+      db.customLifts,
+    )..orderBy([(row) => OrderingTerm.asc(row.name)])).get();
+    return [
+      for (final row in rows)
+        libraryLiftFromCustomRow(
+          id: row.id,
+          name: row.name,
+          muscleGroups: decodeStringListJson(row.muscleGroupsJson),
+          tags: decodeStringListJson(row.tagsJson),
+          equipment: row.equipment,
+          summary: row.summary,
+          isCardio: row.isCardio,
+          iconKey: row.iconKey,
+        ),
+    ];
+  }
+
+  Future<LibraryLift?> customLiftById(String id) async {
+    final row = await (db.select(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    return libraryLiftFromCustomRow(
+      id: row.id,
+      name: row.name,
+      muscleGroups: decodeStringListJson(row.muscleGroupsJson),
+      tags: decodeStringListJson(row.tagsJson),
+      equipment: row.equipment,
+      summary: row.summary,
+      isCardio: row.isCardio,
+      iconKey: row.iconKey,
+    );
+  }
+
+  /// Creates or refreshes a custom library entry when a free-typed name is logged.
+  Future<LibraryLift> upsertCustomLiftByName({
+    required String name,
+    List<String> muscleGroups = const [],
+    List<String> tags = const [],
+    String equipment = '',
+    String summary = '',
+    bool isCardio = false,
+    String iconKey = 'custom',
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Exercise name is required.');
+    }
+    final existing = await (db.select(
+      db.customLifts,
+    )..where((lift) => lift.name.lower().equals(trimmed.toLowerCase())))
+        .getSingleOrNull();
+    final stamp = nowStamp();
+    if (existing != null) {
+      return libraryLiftFromCustomRow(
+        id: existing.id,
+        name: existing.name,
+        muscleGroups: decodeStringListJson(existing.muscleGroupsJson),
+        tags: decodeStringListJson(existing.tagsJson),
+        equipment: existing.equipment,
+        summary: existing.summary,
+        isCardio: existing.isCardio,
+        iconKey: existing.iconKey,
+      );
+    }
+    final id = newCustomLiftId();
+    final icon = iconKey.trim().isEmpty ? 'custom' : iconKey.trim();
+    await db.into(db.customLifts).insert(
+          CustomLiftsCompanion.insert(
+            id: id,
+            name: trimmed,
+            muscleGroupsJson: Value(encodeStringListJson(muscleGroups)),
+            tagsJson: Value(encodeStringListJson(tags)),
+            equipment: Value(equipment),
+            summary: Value(summary),
+            isCardio: Value(isCardio),
+            iconKey: Value(icon),
+            createdAt: stamp,
+            updatedAt: stamp,
+          ),
+        );
+    _noteLocalWrite();
+    return libraryLiftFromCustomRow(
+      id: id,
+      name: trimmed,
+      muscleGroups: muscleGroups,
+      tags: tags,
+      equipment: equipment,
+      summary: summary,
+      isCardio: isCardio,
+      iconKey: icon,
+    );
+  }
+
+  Future<LibraryLift> saveCustomLift({
+    String? id,
+    required String name,
+    required List<String> muscleGroups,
+    required List<String> tags,
+    required String equipment,
+    String summary = '',
+    required bool isCardio,
+    String iconKey = 'custom',
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw ArgumentError('Exercise name is required.');
+    }
+    final stamp = nowStamp();
+    final liftId = (id == null || id.trim().isEmpty)
+        ? newCustomLiftId()
+        : id.trim();
+    final icon = iconKey.trim().isEmpty ? 'custom' : iconKey.trim();
+    final existing = await (db.select(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(liftId))).getSingleOrNull();
+    if (existing == null) {
+      await db.into(db.customLifts).insert(
+            CustomLiftsCompanion.insert(
+              id: liftId,
+              name: trimmed,
+              muscleGroupsJson: Value(encodeStringListJson(muscleGroups)),
+              tagsJson: Value(encodeStringListJson(tags)),
+              equipment: Value(equipment),
+              summary: Value(summary),
+              isCardio: Value(isCardio),
+              iconKey: Value(icon),
+              createdAt: stamp,
+              updatedAt: stamp,
+            ),
+          );
+    } else {
+      await (db.update(
+        db.customLifts,
+      )..where((lift) => lift.id.equals(liftId))).write(
+        CustomLiftsCompanion(
+          name: Value(trimmed),
+          muscleGroupsJson: Value(encodeStringListJson(muscleGroups)),
+          tagsJson: Value(encodeStringListJson(tags)),
+          equipment: Value(equipment),
+          summary: Value(summary),
+          isCardio: Value(isCardio),
+          iconKey: Value(icon),
+          updatedAt: Value(stamp),
+        ),
+      );
+    }
+    _noteLocalWrite();
+    return libraryLiftFromCustomRow(
+      id: liftId,
+      name: trimmed,
+      muscleGroups: muscleGroups,
+      tags: tags,
+      equipment: equipment,
+      summary: summary,
+      isCardio: isCardio,
+      iconKey: icon,
+    );
+  }
+
+  Future<void> deleteCustomLift(String id) async {
+    await (db.delete(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(id))).go();
+    _noteLocalWrite();
+  }
+
+  /// Latest journal date per library id and lowercase name for "Recently used".
+  Future<Map<String, String>> recentLiftUsage() async {
+    final rows = await (db.select(db.exercises)
+          ..orderBy([(row) => OrderingTerm.desc(row.dateKey)]))
+        .get();
+    final out = <String, String>{};
+    for (final row in rows) {
+      final date = row.dateKey;
+      final libraryId = row.libraryId?.trim();
+      if (libraryId != null &&
+          libraryId.isNotEmpty &&
+          !out.containsKey(libraryId)) {
+        out[libraryId] = date;
+      }
+      final key = row.name.trim().toLowerCase();
+      if (key.isNotEmpty && !out.containsKey(key)) {
+        out[key] = date;
+      }
+    }
+    return out;
   }
 
   /// Prepends one warmup set on a heavy compound that does not already have one.

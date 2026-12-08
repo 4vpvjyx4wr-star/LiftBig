@@ -111,3 +111,29 @@ class LocalSettings extends Table {
   @override
   Set<Column<Object>> get primaryKey => {key};
 }
+
+/// User-authored lifts that live alongside the bundled catalog.
+class CustomLifts extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+
+  /// JSON array of muscle group keys (e.g. `["chest","triceps"]`).
+  TextColumn get muscleGroupsJson => text().withDefault(const Constant('[]'))();
+
+  /// JSON array of display tags (e.g. `["Compound","Push"]`).
+  TextColumn get tagsJson => text().withDefault(const Constant('[]'))();
+
+  TextColumn get equipment => text().withDefault(const Constant(''))();
+  TextColumn get summary => text().withDefault(const Constant(''))();
+  BoolColumn get isCardio => boolean().withDefault(const Constant(false))();
+
+  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport, custom.
+  TextColumn get iconKey => text().withDefault(const Constant('custom'))();
+
+  /// ISO-8601 timestamps for sort / sync.
+  TextColumn get createdAt => text()();
+  TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

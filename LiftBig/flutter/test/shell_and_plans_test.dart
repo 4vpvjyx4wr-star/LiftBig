@@ -163,23 +163,24 @@ void main() {
     expect(gearPresentInCatalog(sportsGear, types), ['Pool']);
   });
 
-  test('choosing treadmill includes that cardio without the include switch', () {
-    final workout = buildShuffledWorkout(
-      [
-        sampleLift(
-          id: 'run',
-          name: 'Treadmill run',
-          muscles: const [],
-          equipment: 'Treadmill',
-          cardio: true,
-        ),
-        sampleLift(
-          id: 'squat',
-          name: 'Squat',
-          muscles: const ['quads'],
-          equipment: 'Barbell',
-        ),
-      ],
+  test('treadmill cardio needs the include cardio switch', () {
+    final library = [
+      sampleLift(
+        id: 'run',
+        name: 'Treadmill run',
+        muscles: const [],
+        equipment: 'Treadmill',
+        cardio: true,
+      ),
+      sampleLift(
+        id: 'squat',
+        name: 'Squat',
+        muscles: const ['quads'],
+        equipment: 'Barbell',
+      ),
+    ];
+    final off = buildShuffledWorkout(
+      library,
       const ShuffleRequest(
         equipment: ['Treadmill'],
         focus: [],
@@ -190,7 +191,63 @@ void main() {
       ),
       random: () => 0,
     );
-    expect(workout.lifts.map((lift) => lift.id), ['run']);
+    expect(off.lifts, isEmpty);
+
+    final on = buildShuffledWorkout(
+      library,
+      const ShuffleRequest(
+        equipment: ['Treadmill'],
+        focus: [],
+        includeCardio: true,
+        targetMinutes: 30,
+        secondsPerLift: 60,
+        secondsPerRest: 60,
+      ),
+      random: () => 0,
+    );
+    expect(on.lifts.map((lift) => lift.id), ['run']);
+  });
+
+  test('sports lifts need the include sports switch', () {
+    final library = [
+      sampleLift(
+        id: 'swim',
+        name: 'Swim',
+        muscles: const [],
+        equipment: 'Pool',
+        cardio: true,
+        tags: const ['Sport'],
+      ),
+    ];
+    final off = buildShuffledWorkout(
+      library,
+      const ShuffleRequest(
+        equipment: ['Pool'],
+        focus: [],
+        includeCardio: true,
+        includeSports: false,
+        targetMinutes: 30,
+        secondsPerLift: 60,
+        secondsPerRest: 60,
+      ),
+      random: () => 0,
+    );
+    expect(off.lifts, isEmpty);
+
+    final on = buildShuffledWorkout(
+      library,
+      const ShuffleRequest(
+        equipment: ['Pool'],
+        focus: [],
+        includeCardio: true,
+        includeSports: true,
+        targetMinutes: 30,
+        secondsPerLift: 60,
+        secondsPerRest: 60,
+      ),
+      random: () => 0,
+    );
+    expect(on.lifts.map((lift) => lift.id), ['swim']);
   });
 
   test('catalog keeps bench press cues and the YouTube tutorial', () async {

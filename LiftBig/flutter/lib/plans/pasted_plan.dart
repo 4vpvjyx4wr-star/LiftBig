@@ -143,6 +143,20 @@ ParsedPlan? parsePastedPlan(
         exercise.sets = circuitRounds;
       }
     }
+    final pair = _pairedLiftNames(exercise.name, index);
+    if (pair != null) {
+      final first = exercise.renamed(pair.$1);
+      final second = exercise.renamed(pair.$2);
+      applyGrouping(first, marked);
+      if (first.supersetGroupId == null) {
+        joinGroup(first, newId(), marked.supersetLetter ?? 'A');
+      }
+      current!.exercises.add(first);
+      joinGroup(second, first.supersetGroupId!, first.supersetLabel ?? 'A');
+      current!.exercises.add(second);
+      open = second;
+      return;
+    }
     applyGrouping(exercise, marked);
     current!.exercises.add(exercise);
     open = exercise;
@@ -228,6 +242,13 @@ ParsedPlan? parsePastedPlan(
       continue;
     }
 
+    // Coaching lines under a day title belong in workout notes, not a new title.
+    if (current != null && _looksLikeCoachingNote(line)) {
+      addWorkoutNote(line);
+      split.notes.forEach(addWorkoutNote);
+      continue;
+    }
+
     final day = _dayName(
       line,
       index: index,
@@ -236,7 +257,9 @@ ParsedPlan? parsePastedPlan(
       next: nextLine(i),
     );
     if (day != null) {
-      startWorkout(day.name);
+      final titled = _splitDayTitleAndNote(day.name);
+      startWorkout(titled.name);
+      if (titled.note != null) addWorkoutNote(titled.note!);
       split.notes.forEach(addWorkoutNote);
       continue;
     }
@@ -392,7 +415,7 @@ class _Block {
 class _OpenExercise {
   _OpenExercise(this.name);
 
-  final String name;
+  String name;
   int sets = defaultBuiltSetCount;
   bool setsSpecified = false;
   String reps = defaultBuiltReps;
@@ -405,6 +428,20 @@ class _OpenExercise {
   String? supersetLabel;
   int? supersetOrder;
   final notes = <String>[];
+
+  _OpenExercise renamed(String nextName) {
+    final copy = _OpenExercise(nextName)
+      ..sets = sets
+      ..setsSpecified = setsSpecified
+      ..reps = reps
+      ..weight = weight
+      ..restSeconds = restSeconds
+      ..holdSeconds = holdSeconds
+      ..isCircuit = isCircuit
+      ..prescribedSets = prescribedSets == null ? null : [...prescribedSets!]
+      ..notes.addAll(notes);
+    return copy;
+  }
 
   String get lastWeight {
     final rows = prescribedSets;
@@ -489,20 +526,43 @@ class _MarkedLine {
 _MarkedLine? _markLine(String raw) {
   var text = raw.trim();
   text = text.replaceFirst(RegExp(r'^[-*•–]\s+'), '');
-  text = text.replaceFirst(RegExp(r'^\d{1,2}[.)]\s+'), '');
   text = text.trim();
   if (text.isEmpty) return null;
-  final superset = RegExp(r'^([A-Za-z])(\d{1,2})[.):\-\s]+(.+)$').firstMatch(text);
-  if (superset != null) {
-    final body = superset.group(3)!.trim();
+
+  // A1. Bench / A2. Row
+  final letterFirst = RegExp(
+    r'^([A-Za-z])(\d{1,2})[.):\-\s]+(.+)$',
+  ).firstMatch(text);
+  if (letterFirst != null) {
+    final body = letterFirst.group(3)!.trim();
     if (body.isNotEmpty) {
       return _MarkedLine(
         body,
-        superset.group(1)!.toUpperCase(),
-        int.parse(superset.group(2)!),
+        letterFirst.group(1)!.toUpperCase(),
+        int.parse(letterFirst.group(2)!),
       );
     }
   }
+
+  // 1a. Bench / 1b. Row
+  final numberFirst = RegExp(
+    r'^(\d{1,2})([A-Za-z])[.):\-\s]+(.+)$',
+  ).firstMatch(text);
+  if (numberFirst != null) {
+    final body = numberFirst.group(3)!.trim();
+    if (body.isNotEmpty) {
+      final order =
+          numberFirst.group(2)!.toLowerCase().codeUnitAt(0) - 'a'.codeUnitAt(0) + 1;
+      return _MarkedLine(
+        body,
+        numberFirst.group(1)!,
+        order < 1 ? 1 : order,
+      );
+    }
+  }
+
+  text = text.replaceFirst(RegExp(r'^\d{1,2}[.)]\s+'), '').trim();
+  if (text.isEmpty) return null;
   return _MarkedLine(text, null);
 }
 
@@ -519,6 +579,90 @@ String? _workoutNoteLine(String line) {
     caseSensitive: false,
   ).firstMatch(line.trim());
   return match?.group(1)!.trim();
+}
+
+bool _looksLikeCoachingNote(String line) {
+  final trimmed = line.trim();
+  if (trimmed.length < 8) return false;
+  if (_hasPrescriptionDigits(trimmed)) return false;
+  if (_looksPrescribed(trimmed)) return false;
+  if (RegExp(r'^(?:day|workout|session)\s*[:\-–]', caseSensitive: false)
+      .hasMatch(trimmed)) {
+    return false;
+  }
+  final words = trimmed.split(RegExp(r'\s+'));
+  if (words.length >= 8) return true;
+  if (trimmed.length > 48) return true;
+  return RegExp(
+    r'\b(?:keep|leave|focus|aim|try|avoid|use|progressive|deload|overload|tank|squeeze|control|short|long|hard|easy|tempo|rpe|rir)\b',
+    caseSensitive: false,
+  ).hasMatch(trimmed);
+}
+
+({String name, String? note}) _splitDayTitleAndNote(String raw) {
+  final trimmed = raw.trim();
+  // "Push — leave 2 in the tank" / "Push - keep rests short" / "Push | notes"
+  final split = RegExp(
+    r'^(.{1,40}?)\s+(?:[—–\-|:]+)\s+(.+)$',
+  ).firstMatch(trimmed);
+  if (split == null) return (name: trimmed, note: null);
+  final title = split.group(1)!.trim();
+  final note = split.group(2)!.trim();
+  if (title.length < 2 || note.isEmpty) return (name: trimmed, note: null);
+  if (!_looksLikeCoachingNote(note) && note.split(RegExp(r'\s+')).length < 4) {
+    // Short second half may still be part of the title ("Upper A - Strength").
+    if (note.split(RegExp(r'\s+')).length <= 2 &&
+        !RegExp(
+          r'\b(?:keep|leave|focus|rest|rpe|rir|tempo|deload|progressive)\b',
+          caseSensitive: false,
+        ).hasMatch(note)) {
+      return (name: trimmed, note: null);
+    }
+  }
+  return (name: title, note: note);
+}
+
+const _joinedLiftNames = {
+  'clean and jerk',
+  'hang clean and jerk',
+  'power clean and jerk',
+  'squat clean and jerk',
+  'snatch and overhead squat',
+};
+
+bool _isJoinedLiftName(String name) {
+  final key = name.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  return _joinedLiftNames.contains(key);
+}
+
+bool _looksLikeLiftName(String name, LibraryNameIndex index) {
+  final trimmed = name.trim();
+  if (trimmed.length < 2) return false;
+  if (index.matchName(trimmed) != null) return true;
+  if (_exerciseWords.hasMatch(trimmed)) return true;
+  if (_headerName(trimmed, index) != null) return false;
+  // Capitalized multi-word lift titles without a prescription.
+  final words = trimmed.split(RegExp(r'\s+'));
+  if (words.length >= 2 && words.length <= 6) {
+    return words.every((word) => RegExp(r"^[A-Za-z][A-Za-z'\-]*$").hasMatch(word));
+  }
+  return false;
+}
+
+/// Splits "Bench Press and Barbell Row" / "Bench / Row" into two lift names.
+(String, String)? _pairedLiftNames(String name, LibraryNameIndex index) {
+  final trimmed = name.trim();
+  if (_isJoinedLiftName(trimmed)) return null;
+  final parts = [
+    for (final part in trimmed.split(
+      RegExp(r'\s+(?:/+|&|\+)\s+|\s+and\s+', caseSensitive: false),
+    ))
+      if (part.trim().isNotEmpty) part.trim(),
+  ];
+  if (parts.length != 2) return null;
+  if (!_looksLikeLiftName(parts[0], index)) return null;
+  if (!_looksLikeLiftName(parts[1], index)) return null;
+  return (parts[0], parts[1]);
 }
 
 String? _noteLine(String line) {
@@ -670,12 +814,16 @@ _DayName? _dayName(
     final name = _titleText(marker.group(1)!);
     if (name.isNotEmpty) return _DayName(name);
   }
+  // Plain coaching sentences are notes, not day titles.
+  if (_looksLikeCoachingNote(trimmed)) return null;
   final strict = _headerName(trimmed, index);
   if (strict != null) return _DayName(strict);
-  if (next == null || trimmed.length > 60) return null;
+  if (next == null || trimmed.length > 48) return null;
   if (_hasPrescriptionDigits(trimmed)) return null;
   if (index.matchName(trimmed) != null) return null;
   if (_exerciseWords.hasMatch(trimmed)) return null;
+  final words = trimmed.split(RegExp(r'\s+'));
+  if (words.length > 6) return null;
   final split = _splitWords.hasMatch(trimmed);
   if (mode == PasteMode.multipleWorkouts && (startsBlock || split)) {
     return _DayName(_titleText(trimmed));
@@ -1013,8 +1161,14 @@ class _Grouping {
 List<String> _inlineParts(String remainder) {
   final text = remainder.trim();
   if (text.isEmpty) return const [];
+  if (_isJoinedLiftName(text)) return [text];
   return [
-    for (final part in text.split(RegExp(r'\s+[+&/]\s+|\s*;\s*|\s+then\s+', caseSensitive: false)))
+    for (final part in text.split(
+      RegExp(
+        r'\s+[+&/]\s+|\s*;\s*|\s+then\s+|\s+and\s+',
+        caseSensitive: false,
+      ),
+    ))
       if (part.trim().isNotEmpty) part.trim(),
   ];
 }

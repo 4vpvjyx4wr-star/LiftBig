@@ -167,7 +167,8 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
 
-    expect(find.text('Pick a common lift or type a name.'), findsNWidgets(2));
+    expect(find.text('Pick a common lift or type a name.'), findsNothing);
+    expect(find.text('Add Exercise'), findsWidgets);
     expect(find.text('Bench Press'), findsWidgets);
     expect(pageName.focusNode?.hasFocus, isFalse);
   });
