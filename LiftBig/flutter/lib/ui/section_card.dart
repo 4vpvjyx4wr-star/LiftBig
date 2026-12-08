@@ -9,25 +9,27 @@ class LiftBigSectionCard extends StatelessWidget {
     required this.title,
     required this.children,
     this.trailing,
+    this.dense = false,
   });
 
   final String title;
   final List<Widget> children;
   final Widget? trailing;
+  final bool dense;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.liftBig;
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: EdgeInsets.only(bottom: dense ? 0 : 16),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: palette.card,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(dense ? 14 : 16),
           border: Border.all(color: palette.border),
         ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+          padding: EdgeInsets.fromLTRB(16, dense ? 10 : 14, 16, dense ? 8 : 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -37,7 +39,7 @@ class LiftBigSectionCard extends StatelessWidget {
                     child: Text(
                       title,
                       style: TextStyle(
-                        fontSize: 24,
+                        fontSize: dense ? 18 : 24,
                         fontWeight: FontWeight.w800,
                         color: palette.primary,
                       ),
@@ -46,7 +48,7 @@ class LiftBigSectionCard extends StatelessWidget {
                   ?trailing,
                 ],
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: dense ? 4 : 6),
               ...children,
             ],
           ),

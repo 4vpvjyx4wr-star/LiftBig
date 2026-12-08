@@ -925,7 +925,7 @@ class TrainingSnapshot {
     required this.benchLb,
     required this.squatLb,
     required this.deadliftLb,
-    required this.nextGoal,
+    required this.nextGoals,
   });
 
   final int currentStreak;
@@ -942,7 +942,9 @@ class TrainingSnapshot {
   final double benchLb;
   final double squatLb;
   final double deadliftLb;
-  final GoalProgress? nextGoal;
+  final List<GoalProgress> nextGoals;
+
+  GoalProgress? get nextGoal => nextGoals.isEmpty ? null : nextGoals.first;
 }
 
 const _streakMarks = [3, 7, 14, 30, 84];
@@ -994,7 +996,7 @@ TrainingSnapshot trainingSnapshot(List<JournalDay> days, {DateTime? today}) {
     benchLb: _maxPlateLbs(days, 'bench-press'),
     squatLb: _maxPlateLbs(days, 'squat'),
     deadliftLb: _maxPlateLbs(days, 'deadlift'),
-    nextGoal: _nextGoal(days, earned, current),
+    nextGoals: _nextGoals(days, earned, current, limit: 3),
   );
 }
 
@@ -1032,7 +1034,12 @@ HeaviestSet? _heaviestSet(List<JournalDay> days) {
   return HeaviestSet(name: name, weightLb: best);
 }
 
-GoalProgress? _nextGoal(List<JournalDay> days, Set<String> earned, int currentStreak) {
+List<GoalProgress> _nextGoals(
+  List<JournalDay> days,
+  Set<String> earned,
+  int currentStreak, {
+  int limit = 3,
+}) {
   final byId = {for (final item in achievements) item.id: item};
   final candidates = <GoalProgress>[];
   void add(String id, double current, double target) {
@@ -1065,6 +1072,11 @@ GoalProgress? _nextGoal(List<JournalDay> days, Set<String> earned, int currentSt
   add('sets-10k', sets, 10000);
   add('reps-10k', reps, 10000);
   add('reps-100k', reps, 100000);
+  add('unique-25', _uniqueLiftNames(days).toDouble(), 25);
+  add('cardio-debut', _cardioSessions(days) > 0 ? 1 : 0, 1);
+  add('cardio-10-hours', _cardioMinutes(days).toDouble(), 600);
+  add('core-1000', _coreSeconds(days).toDouble(), 1000);
+  add('pull-up-debut', _hasPullUps(days) ? 1 : 0, 1);
   add('bench-2-plates', _maxPlateLbs(days, 'bench-press'), 225);
   add('bench-3-plates', _maxPlateLbs(days, 'bench-press'), 315);
   add('bench-4-plates', _maxPlateLbs(days, 'bench-press'), 405);
@@ -1079,13 +1091,13 @@ GoalProgress? _nextGoal(List<JournalDay> days, Set<String> earned, int currentSt
   add('row-2-plates', _maxPlateLbs(days, 'barbell-row'), 225);
   add('hip-thrust-2-plates', _maxPlateLbs(days, 'hip-thrust'), 225);
   add('hip-thrust-3-plates', _maxPlateLbs(days, 'hip-thrust'), 315);
-  if (candidates.isEmpty) return null;
+  if (candidates.isEmpty) return const [];
   candidates.sort((a, b) {
     final ratio = b.ratio.compareTo(a.ratio);
     if (ratio != 0) return ratio;
     return (a.target - a.current).compareTo(b.target - b.current);
   });
-  return candidates.first;
+  return candidates.take(limit).toList(growable: false);
 }
 
 class ProgressLevel {

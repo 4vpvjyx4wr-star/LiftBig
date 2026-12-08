@@ -288,6 +288,11 @@ class _LibraryBody extends StatelessWidget {
                   selected: muscle == entry.key,
                   onTap: () => onMuscleChanged(entry.key),
                 ),
+              _MuscleChip(
+                label: 'Custom',
+                selected: muscle == 'custom',
+                onTap: () => onMuscleChanged('custom'),
+              ),
             ],
           ),
         ),
@@ -309,7 +314,7 @@ class _LibraryBody extends StatelessWidget {
                           backgroundColor:
                               colors.primary.withValues(alpha: 0.14),
                           foregroundColor: colors.primary,
-                          child: Icon(liftTypeIcon(lift), size: 20),
+                          child: LiftTypeGlyph.forLift(lift, size: 20),
                         ),
                         title: Text(lift.name),
                         subtitle: Text(

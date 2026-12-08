@@ -1445,7 +1445,7 @@ RULES
 - Reply with only the converted plan as plain text. No introduction, summary, headings, tables, markdown, bold, or code fences.
 - Never invent anything. If the plan does not give sets, reps, weight, or rest, leave it out. Do not add exercises, cues, or progressions.
 - Keep every exercise, in order. Use the standard gym name with its equipment so LiftBig can match its exercise library: expand shorthand such as DB to Dumbbell, BB to Barbell, KB to Kettlebell, RDL to Romanian Deadlift, OHP to Overhead Press, and fix obvious typos.
-- One exercise per line. Never put two exercises on one line.
+- Write exactly one exercise on each physical line. Never join exercises with "+", "/", "&", "and", commas, or semicolons.
 - If something is unclear, use the most literal reading and explain it in a Note rather than guessing.
 
 FORMAT
@@ -1458,7 +1458,7 @@ $warmups
 $weeks
 
 GROUPS (only when the plan really groups exercises)
-- Superset, tri-set, or giant set: start each exercise in the group with the same letter and its position: A1, A2 for a pair; A1, A2, A3 for three or more. The next group uses B1, B2, then C1, C2. Exercises that are not grouped get no letter.
+- Superset, tri-set, or giant set: put every member on its own separate line, labeled A1., A2., A3., then B1., B2., etc. Never write an inline form such as "Superset: Bench Press + Barbell Row".
 - Circuit: a line "Circuit: 3 rounds" (use the plan's round count), one exercise per line, then a blank line.
 - Drop set: one line per drop under the exercise: "Drop to 135", or "Drop to 135 x 8" when reps are given.
 - Pyramid, ladder, or sets that change: put every set on one line as reps@weight separated by commas: "Bench Press 12@135, 10@155, 8@175". If the weight stays the same: "Bench Press 12, 10, 8 @ 135".

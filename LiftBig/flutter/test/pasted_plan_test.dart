@@ -431,6 +431,18 @@ Bench Press 3x5 @ 75% (tempo 3-1-1)
     expect(many, contains('LiftBig is a strength-training app'));
     expect(many, contains('Day: <name>'));
     expect(many, contains('Note:'));
+    expect(
+      many,
+      contains(
+        'Write exactly one exercise on each physical line. Never join exercises with "+", "/", "&", "and", commas, or semicolons.',
+      ),
+    );
+    expect(
+      many,
+      contains(
+        'Superset, tri-set, or giant set: put every member on its own separate line, labeled A1., A2., A3., then B1., B2., etc. Never write an inline form such as "Superset: Bench Press + Barbell Row".',
+      ),
+    );
     final one = buildLiftBigPrompt(
       const PromptOptions(
         multipleWorkouts: false,

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import '../catalog/liftbig_catalog.dart';
 import '../journal/journal_repository.dart';
+import '../model/journal_day.dart';
 
 /// User-owned plans from local `templates_json` settings and journal plan names.
 Future<List<PremadePlan>> loadCustomPlans({
@@ -388,6 +389,126 @@ int _builtSetCount(int count) {
 String _builtTargetReps(String reps) {
   final trimmed = reps.trim();
   return trimmed.isEmpty ? defaultBuiltReps : trimmed;
+}
+
+BuiltPlanWorkout builtWorkoutFromCatalog(CatalogWorkout workout) {
+  return BuiltPlanWorkout(
+    name: workout.name,
+    notes: workout.notes,
+    exercises: [
+      for (final lift in workout.lifts)
+        BuiltPlanExercise(
+          customName: lift.name,
+          lift: lift.libraryId == null || lift.libraryId!.trim().isEmpty
+              ? null
+              : LibraryLift(
+                  id: lift.libraryId!,
+                  name: lift.name,
+                  muscleGroups: const [],
+                  tags: const [],
+                  equipment: '',
+                  summary: '',
+                  instructions: const [],
+                  tips: const [],
+                  cues: const [],
+                  tutorialUrl: '',
+                  isCardio: lift.isCardio,
+                  repBasedCore: lift.isCore,
+                ),
+          setCount: lift.sets.isEmpty ? defaultBuiltSetCount : lift.sets.length,
+          targetReps: lift.sets.isEmpty
+              ? defaultBuiltReps
+              : lift.sets.first.reps,
+          targetWeight: lift.sets.isEmpty ? '' : lift.sets.first.weight,
+          notes: lift.notes,
+          isCircuit: lift.isCircuit,
+          holdSeconds: lift.holdSeconds,
+          targetRestSeconds: lift.targetRestSeconds,
+          supersetGroupId: lift.supersetGroupId,
+          supersetLabel: lift.supersetLabel,
+          supersetOrder: lift.supersetOrder,
+          prescribedSets: [
+            for (final set in lift.sets)
+              BuiltPlanSet(
+                reps: set.reps,
+                weight: set.weight,
+                isDrop: set.isDrop,
+              ),
+          ],
+        ),
+    ],
+  );
+}
+
+/// Rebuilds a plan from journal days that share [planName].
+PremadePlan? premadePlanFromJournalDays({
+  required String planName,
+  required List<JournalDay> days,
+  String? planId,
+}) {
+  final name = planName.trim();
+  if (name.isEmpty) return null;
+  final matching = [
+    for (final day in days)
+      if (day.planName?.trim() == name &&
+          !day.isRestDay &&
+          day.exercises.isNotEmpty)
+        day,
+  ]..sort((a, b) => a.dateKey.compareTo(b.dateKey));
+  if (matching.isEmpty) return null;
+
+  final workouts = <CatalogWorkout>[];
+  final seen = <String>{};
+  for (final day in matching) {
+    final workoutName = (day.workoutName?.trim().isNotEmpty == true)
+        ? day.workoutName!.trim()
+        : name;
+    final key = '$workoutName|${day.exercises.map((e) => e.name).join(',')}';
+    if (!seen.add(key)) continue;
+    workouts.add(
+      CatalogWorkout(
+        id: 'journal-${day.dateKey}',
+        name: workoutName,
+        folderId: planId ?? 'journal:$name',
+        notes: day.workoutNotes ?? '',
+        lifts: [
+          for (final exercise in [...day.exercises]
+            ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
+            CatalogLift(
+              name: exercise.name,
+              libraryId: exercise.libraryId,
+              isCardio: exercise.isCardio,
+              isCore: exercise.isCore,
+              isCircuit: exercise.isCircuit,
+              targetDuration: exercise.targetDuration,
+              notes: exercise.notes,
+              holdSeconds: int.tryParse(exercise.targetTimeSeconds ?? ''),
+              targetRestSeconds: exercise.targetRestSeconds,
+              preferredSwapLibraryIds: exercise.preferredSwapLibraryIds,
+              supersetGroupId: exercise.supersetGroupId,
+              supersetLabel: exercise.supersetLabel,
+              supersetOrder: exercise.supersetOrder,
+              sets: [
+                for (final set in [...exercise.sets]
+                  ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
+                  CatalogSet(
+                    reps: set.reps,
+                    weight: set.weight,
+                    isDrop: set.isDrop,
+                  ),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+  if (workouts.isEmpty) return null;
+  return PremadePlan(
+    id: planId ?? 'journal:${name.toLowerCase()}',
+    name: name,
+    purpose: 'Rebuilt from your calendar',
+    workouts: workouts,
+  );
 }
 
 /// Appends a user-built plan to the `templates_json` payload Custom Plans reads.

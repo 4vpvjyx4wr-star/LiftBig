@@ -135,7 +135,8 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
             ),
           if (snapshot.trainedDays > 0) _RecordsSection(snapshot: snapshot, records: _records),
-          if (snapshot.nextGoal != null) _GoalSection(goal: snapshot.nextGoal!),
+          if (snapshot.nextGoals.isNotEmpty)
+            _GoalSection(goals: snapshot.nextGoals),
         ],
         LiftBigSectionCard(
           title: 'Lifts Over Time',
@@ -671,7 +672,33 @@ class _RecordChip extends StatelessWidget {
 }
 
 class _GoalSection extends StatelessWidget {
-  const _GoalSection({required this.goal});
+  const _GoalSection({required this.goals});
+
+  final List<GoalProgress> goals;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.liftBig;
+    return LiftBigSectionCard(
+      title: 'Up Next',
+      trailing: _CountPill(text: '${goals.length}'),
+      children: [
+        for (var i = 0; i < goals.length; i++) ...[
+          if (i > 0) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: palette.border),
+            const SizedBox(height: 12),
+          ],
+          _GoalRow(goal: goals[i]),
+        ],
+        const SizedBox(height: 4),
+      ],
+    );
+  }
+}
+
+class _GoalRow extends StatelessWidget {
+  const _GoalRow({required this.goal});
 
   final GoalProgress goal;
 
@@ -680,27 +707,44 @@ class _GoalSection extends StatelessWidget {
     final palette = context.liftBig;
     final current = goal.current >= 100
         ? _fmt(goal.current)
-        : goal.current.toStringAsFixed(goal.current == goal.current.roundToDouble() ? 0 : 1);
-    return LiftBigSectionCard(
-      title: 'Up Next',
-      trailing: _CountPill(text: '${(goal.ratio * 100).round()}%'),
+        : goal.current.toStringAsFixed(
+            goal.current == goal.current.roundToDouble() ? 0 : 1,
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            Icon(Icons.flag_outlined, color: palette.primary),
+            Icon(Icons.flag_outlined, color: palette.primary, size: 20),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(goal.achievement.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              child: Text(
+                goal.achievement.title,
+                style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+              ),
+            ),
+            Text(
+              '${(goal.ratio * 100).round()}%',
+              style: TextStyle(
+                color: palette.muted,
+                fontWeight: FontWeight.w700,
+                fontSize: 12,
+              ),
             ),
           ],
         ),
         const SizedBox(height: 4),
-        Text(goal.achievement.description, style: TextStyle(color: palette.muted)),
-        const SizedBox(height: 10),
+        Text(
+          goal.achievement.description,
+          style: TextStyle(color: palette.muted, height: 1.3),
+        ),
+        const SizedBox(height: 8),
         _AnimatedBar(value: goal.ratio.toDouble()),
-        const SizedBox(height: 6),
-        Text('$current of ${_fmt(goal.target)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
+        const SizedBox(height: 4),
+        Text(
+          '$current of ${_fmt(goal.target)}',
+          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        ),
       ],
     );
   }
@@ -1149,6 +1193,7 @@ class _AchievementGrid extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         const gap = 8.0;
+        const tileHeight = 104.0;
         final columns = constraints.maxWidth > 420 ? 4 : 3;
         final width = (constraints.maxWidth - gap * (columns - 1)) / columns;
         return Wrap(
@@ -1158,6 +1203,7 @@ class _AchievementGrid extends StatelessWidget {
             for (final entry in items)
               SizedBox(
                 width: width,
+                height: tileHeight,
                 child: _AchievementBadge(
                   item: entry.item,
                   earned: entry.earned,
@@ -1191,25 +1237,29 @@ class _AchievementBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 12, 8, 10),
+          padding: const EdgeInsets.fromLTRB(8, 10, 8, 8),
           child: Column(
             children: [
               Icon(
                 earned ? Icons.emoji_events : Icons.lock_outline,
-                size: 28,
+                size: 26,
                 color: earned ? palette.success : palette.muted,
               ),
               const SizedBox(height: 6),
-              Text(
-                item.title,
-                textAlign: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w800,
-                  height: 1.2,
-                  color: earned ? palette.foreground : palette.muted,
+              Expanded(
+                child: Center(
+                  child: Text(
+                    item.title,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2,
+                      color: earned ? palette.foreground : palette.muted,
+                    ),
+                  ),
                 ),
               ),
             ],

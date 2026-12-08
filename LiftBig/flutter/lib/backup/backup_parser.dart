@@ -15,6 +15,7 @@ class ParsedBackup {
     this.bodyWeightLbs,
     this.settingsUpdatedAt,
     this.preferences,
+    this.customLifts,
   });
 
   final List<JournalDay> days;
@@ -29,6 +30,9 @@ class ParsedBackup {
   /// name. Null when the backup has no preferences object. The live rest
   /// countdown and sign-in secrets are never included.
   final Map<String, String>? preferences;
+
+  /// User-authored library lifts from `liftbig_custom_lifts`. Null when absent.
+  final List<Map<String, Object?>>? customLifts;
 }
 
 /// Settings copied with a backup. `templates_json` stays the saved-plan payload.
@@ -69,12 +73,14 @@ const List<String> liftBigPreferenceBackupKeys = [
   'apple_health_enabled',
   'health_workout_writes',
   'pro_tester_unlock',
+  'active_plan_schedule',
 ];
 
 const _jsonPreferenceKeys = {
   'templates_json',
   'favorite_plan_ids',
   'daily_lift_reminder_days',
+  'active_plan_schedule',
 };
 
 const _numericPreferenceKeys = {
@@ -131,6 +137,7 @@ ParsedBackup parseLiftBigBackup(String text, {DateTime? now}) {
   final settingsRaw = _field(bundle, root, inner, 'liftbig_settings');
   final stampsRaw = _field(bundle, root, inner, 'liftbig_day_stamps');
   final preferencesRaw = _field(bundle, root, inner, 'liftbig_preferences');
+  final customLiftsRaw = _field(bundle, root, inner, 'liftbig_custom_lifts');
 
   if (workoutsRaw == null && templatesRaw == null && settingsRaw == null) {
     throw BackupParseException(missingBackupMessage);
@@ -179,6 +186,7 @@ ParsedBackup parseLiftBigBackup(String text, {DateTime? now}) {
         ? fallbackStamp
         : null,
     preferences: _parsePreferences(preferencesRaw),
+    customLifts: _parseCustomLifts(customLiftsRaw),
   );
 }
 
@@ -206,6 +214,7 @@ ParsedBackup dropStaleBackupDays(
     bodyWeightLbs: backup.bodyWeightLbs,
     settingsUpdatedAt: backup.settingsUpdatedAt,
     preferences: backup.preferences,
+    customLifts: backup.customLifts,
   );
 }
 
@@ -417,6 +426,7 @@ String encodeLiftBigBackup({
   String? weightUnit,
   double? bodyWeightLbs,
   Map<String, String>? preferences,
+  List<Map<String, Object?>>? customLifts,
   DateTime? now,
 }) {
   final exportedAt = (now ?? DateTime.now()).toUtc().toIso8601String();
@@ -471,7 +481,24 @@ String encodeLiftBigBackup({
     'liftbig_templates': templates,
     'liftbig_settings': settings,
     'liftbig_preferences': ?preferenceObject,
+    if (customLifts != null) 'liftbig_custom_lifts': customLifts,
   });
+}
+
+List<Map<String, Object?>>? _parseCustomLifts(Object? raw) {
+  if (raw == null) return null;
+  final decoded = _decodeMaybe(raw) ?? raw;
+  if (decoded is! List) return const [];
+  final out = <Map<String, Object?>>[];
+  for (final item in decoded) {
+    final map = _asMap(item);
+    if (map == null) continue;
+    final id = _string(map['id'])?.trim() ?? '';
+    final name = _string(map['name'])?.trim() ?? '';
+    if (id.isEmpty || name.isEmpty) continue;
+    out.add(Map<String, Object?>.from(map));
+  }
+  return out;
 }
 
 /// Missing preferences stay null so an older backup still imports.

@@ -7,11 +7,14 @@ import '../backup/backup_parser.dart';
 import '../health/health_workout.dart';
 import '../theme.dart';
 import '../catalog/custom_library.dart';
+import '../catalog/custom_lift_sync.dart';
 import '../catalog/liftbig_catalog.dart';
+import '../companion/watch_session.dart';
 import '../data/app_database.dart';
 import '../date_key.dart';
 import '../ids.dart';
 import '../model/journal_day.dart';
+import '../plans/plan_schedule.dart';
 import '../reminder/daily_lift_reminder.dart';
 import '../rest/rest_timer_state.dart';
 import '../utils/barbell_compound.dart';
@@ -24,7 +27,6 @@ import 'logged_day.dart';
 import 'progressive_overload.dart';
 import 'set_prescription.dart';
 import 'warmup_prescription.dart';
-import '../companion/watch_session.dart';
 /// A note saved on an earlier day for the same lift.
 class PriorExerciseNote {
   const PriorExerciseNote({required this.dateKey, required this.text});
@@ -77,6 +79,7 @@ abstract final class SettingKeys {
   static const colorThemeId = 'color_theme_id';
   static const pastePromptOptions = 'paste_prompt_options';
   static const welcomeDismissed = 'welcome_dismissed';
+  static const activePlanSchedule = 'active_plan_schedule';
 }
 
 /// Preferences copied to `users/{uid}/settings/app`.
@@ -121,6 +124,7 @@ const Set<String> cloudSyncedPreferenceKeys = {
   SettingKeys.appleHealthEnabled,
   SettingKeys.proTesterUnlock,
   SettingKeys.restTimerChrome,
+  SettingKeys.activePlanSchedule,
 };
 
 /// Backup string for one settings key. Null means leave the key out.
@@ -514,30 +518,7 @@ class JournalRepository {
     await mergeExactLibraryMatchesFromCatalog();
   }
 
-  Future<List<LibraryLift>> listCustomLifts() async {
-    final rows = await (db.select(
-      db.customLifts,
-    )..orderBy([(row) => OrderingTerm.asc(row.name)])).get();
-    return [
-      for (final row in rows)
-        libraryLiftFromCustomRow(
-          id: row.id,
-          name: row.name,
-          muscleGroups: decodeStringListJson(row.muscleGroupsJson),
-          tags: decodeStringListJson(row.tagsJson),
-          equipment: row.equipment,
-          summary: row.summary,
-          isCardio: row.isCardio,
-          iconKey: row.iconKey,
-        ),
-    ];
-  }
-
-  Future<LibraryLift?> customLiftById(String id) async {
-    final row = await (db.select(
-      db.customLifts,
-    )..where((lift) => lift.id.equals(id))).getSingleOrNull();
-    if (row == null) return null;
+  LibraryLift _libraryLiftFromCustomRow(CustomLift row) {
     return libraryLiftFromCustomRow(
       id: row.id,
       name: row.name,
@@ -547,7 +528,26 @@ class JournalRepository {
       summary: row.summary,
       isCardio: row.isCardio,
       iconKey: row.iconKey,
+      instructions: decodeStringListJson(row.instructionsJson),
+      tips: decodeStringListJson(row.tipsJson),
+      cues: decodeStringListJson(row.cuesJson),
+      tutorialUrl: row.tutorialUrl,
     );
+  }
+
+  Future<List<LibraryLift>> listCustomLifts() async {
+    final rows = await (db.select(
+      db.customLifts,
+    )..orderBy([(row) => OrderingTerm.asc(row.name)])).get();
+    return [for (final row in rows) _libraryLiftFromCustomRow(row)];
+  }
+
+  Future<LibraryLift?> customLiftById(String id) async {
+    final row = await (db.select(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(id))).getSingleOrNull();
+    if (row == null) return null;
+    return _libraryLiftFromCustomRow(row);
   }
 
   /// Creates or refreshes a custom library entry when a free-typed name is logged.
@@ -559,6 +559,10 @@ class JournalRepository {
     String summary = '',
     bool isCardio = false,
     String iconKey = 'custom',
+    List<String> instructions = const [],
+    List<String> tips = const [],
+    List<String> cues = const [],
+    String tutorialUrl = '',
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -570,16 +574,7 @@ class JournalRepository {
         .getSingleOrNull();
     final stamp = nowStamp();
     if (existing != null) {
-      return libraryLiftFromCustomRow(
-        id: existing.id,
-        name: existing.name,
-        muscleGroups: decodeStringListJson(existing.muscleGroupsJson),
-        tags: decodeStringListJson(existing.tagsJson),
-        equipment: existing.equipment,
-        summary: existing.summary,
-        isCardio: existing.isCardio,
-        iconKey: existing.iconKey,
-      );
+      return _libraryLiftFromCustomRow(existing);
     }
     final id = newCustomLiftId();
     final icon = iconKey.trim().isEmpty ? 'custom' : iconKey.trim();
@@ -593,10 +588,15 @@ class JournalRepository {
             summary: Value(summary),
             isCardio: Value(isCardio),
             iconKey: Value(icon),
+            instructionsJson: Value(encodeStringListJson(instructions)),
+            tipsJson: Value(encodeStringListJson(tips)),
+            cuesJson: Value(encodeStringListJson(cues)),
+            tutorialUrl: Value(tutorialUrl.trim()),
             createdAt: stamp,
             updatedAt: stamp,
           ),
         );
+    await _clearCustomLiftTombstone(id);
     _noteLocalWrite();
     return libraryLiftFromCustomRow(
       id: id,
@@ -607,6 +607,10 @@ class JournalRepository {
       summary: summary,
       isCardio: isCardio,
       iconKey: icon,
+      instructions: instructions,
+      tips: tips,
+      cues: cues,
+      tutorialUrl: tutorialUrl.trim(),
     );
   }
 
@@ -619,6 +623,10 @@ class JournalRepository {
     String summary = '',
     required bool isCardio,
     String iconKey = 'custom',
+    List<String> instructions = const [],
+    List<String> tips = const [],
+    List<String> cues = const [],
+    String tutorialUrl = '',
   }) async {
     final trimmed = name.trim();
     if (trimmed.isEmpty) {
@@ -629,6 +637,7 @@ class JournalRepository {
         ? newCustomLiftId()
         : id.trim();
     final icon = iconKey.trim().isEmpty ? 'custom' : iconKey.trim();
+    final url = tutorialUrl.trim();
     final existing = await (db.select(
       db.customLifts,
     )..where((lift) => lift.id.equals(liftId))).getSingleOrNull();
@@ -643,6 +652,10 @@ class JournalRepository {
               summary: Value(summary),
               isCardio: Value(isCardio),
               iconKey: Value(icon),
+              instructionsJson: Value(encodeStringListJson(instructions)),
+              tipsJson: Value(encodeStringListJson(tips)),
+              cuesJson: Value(encodeStringListJson(cues)),
+              tutorialUrl: Value(url),
               createdAt: stamp,
               updatedAt: stamp,
             ),
@@ -659,10 +672,15 @@ class JournalRepository {
           summary: Value(summary),
           isCardio: Value(isCardio),
           iconKey: Value(icon),
+          instructionsJson: Value(encodeStringListJson(instructions)),
+          tipsJson: Value(encodeStringListJson(tips)),
+          cuesJson: Value(encodeStringListJson(cues)),
+          tutorialUrl: Value(url),
           updatedAt: Value(stamp),
         ),
       );
     }
+    await _clearCustomLiftTombstone(liftId);
     _noteLocalWrite();
     return libraryLiftFromCustomRow(
       id: liftId,
@@ -673,14 +691,96 @@ class JournalRepository {
       summary: summary,
       isCardio: isCardio,
       iconKey: icon,
+      instructions: instructions,
+      tips: tips,
+      cues: cues,
+      tutorialUrl: url,
     );
   }
 
   Future<void> deleteCustomLift(String id) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return;
     await (db.delete(
       db.customLifts,
-    )..where((lift) => lift.id.equals(id))).go();
+    )..where((lift) => lift.id.equals(trimmed))).go();
+    await db.into(db.deletedCustomLifts).insertOnConflictUpdate(
+          DeletedCustomLiftsCompanion.insert(
+            id: trimmed,
+            deletedAt: nowStamp(),
+          ),
+        );
     _noteLocalWrite();
+  }
+
+  Future<void> _clearCustomLiftTombstone(String id) async {
+    await (db.delete(
+      db.deletedCustomLifts,
+    )..where((row) => row.id.equals(id))).go();
+  }
+
+  Future<Map<String, String>> listCustomLiftTombstones() async {
+    final rows = await db.select(db.deletedCustomLifts).get();
+    return {for (final row in rows) row.id: row.deletedAt};
+  }
+
+  Future<List<Map<String, Object?>>> exportCustomLiftsMaps() async {
+    final rows = await db.select(db.customLifts).get();
+    return [for (final row in rows) customLiftToSyncMap(row)];
+  }
+
+  Future<Map<String, Map<String, Object?>>> allCustomLiftSyncMaps() async {
+    final rows = await db.select(db.customLifts).get();
+    return {for (final row in rows) row.id: customLiftToSyncMap(row)};
+  }
+
+  Future<void> upsertCustomLiftFromSyncMap(Map<String, Object?> raw) async {
+    final companion = customLiftFromSyncMap(raw);
+    if (companion == null) return;
+    final id = companion.id.value;
+    final existing = await (db.select(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(id))).getSingleOrNull();
+    if (existing == null) {
+      await db.into(db.customLifts).insert(companion);
+    } else {
+      await (db.update(
+        db.customLifts,
+      )..where((lift) => lift.id.equals(id))).write(
+        CustomLiftsCompanion(
+          name: companion.name,
+          muscleGroupsJson: companion.muscleGroupsJson,
+          tagsJson: companion.tagsJson,
+          equipment: companion.equipment,
+          summary: companion.summary,
+          isCardio: companion.isCardio,
+          iconKey: companion.iconKey,
+          instructionsJson: companion.instructionsJson,
+          tipsJson: companion.tipsJson,
+          cuesJson: companion.cuesJson,
+          tutorialUrl: companion.tutorialUrl,
+          updatedAt: companion.updatedAt,
+        ),
+      );
+    }
+    await _clearCustomLiftTombstone(id);
+  }
+
+  Future<void> applyRemoteCustomLiftDeletion(
+    String id,
+    String deletedAt,
+  ) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return;
+    await (db.delete(
+      db.customLifts,
+    )..where((lift) => lift.id.equals(trimmed))).go();
+    await db.into(db.deletedCustomLifts).insertOnConflictUpdate(
+          DeletedCustomLiftsCompanion.insert(
+            id: trimmed,
+            deletedAt: deletedAt,
+          ),
+        );
   }
 
   /// Latest journal date per library id and lowercase name for "Recently used".
@@ -1663,6 +1763,12 @@ class JournalRepository {
           await _put(entry.key, entry.value);
         }
       }
+      final customLifts = backup.customLifts;
+      if (customLifts != null) {
+        for (final raw in customLifts) {
+          await upsertCustomLiftFromSyncMap(raw);
+        }
+      }
       return backup.days.length;
     });
     _noteLocalWrite();
@@ -2252,6 +2358,17 @@ class JournalRepository {
     return _putSynced(SettingKeys.colorThemeId, id.trim());
   }
 
+  Future<ActivePlanSchedule?> loadActivePlanSchedule() async {
+    return ActivePlanSchedule.decode(await _get(SettingKeys.activePlanSchedule));
+  }
+
+  Future<void> saveActivePlanSchedule(ActivePlanSchedule? schedule) {
+    if (schedule == null) {
+      return _putSynced(SettingKeys.activePlanSchedule, '');
+    }
+    return _putSynced(SettingKeys.activePlanSchedule, schedule.encode());
+  }
+
   Future<DistanceUnit> storedDistanceUnit() async {
     return distanceUnitFromStored(await _get(SettingKeys.distanceUnit));
   }
@@ -2489,6 +2606,7 @@ class JournalRepository {
       weightUnit: unit == WeightUnit.kg ? 'kg' : 'lb',
       bodyWeightLbs: body,
       preferences: await _preferenceBackup(),
+      customLifts: await exportCustomLiftsMaps(),
     );
   }
 

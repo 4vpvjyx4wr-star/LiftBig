@@ -25,6 +25,9 @@ class FirestoreDayRemote implements DayRemote {
   CollectionReference<Map<String, dynamic>> get _settings =>
       _firestore.collection('users').doc(uid).collection('settings');
 
+  CollectionReference<Map<String, dynamic>> get _customLifts =>
+      _firestore.collection('users').doc(uid).collection('customLifts');
+
   @override
   Future<Map<String, JournalDay>> fetchDays() async {
     final snapshot = await _days.get();
@@ -152,9 +155,55 @@ class FirestoreDayRemote implements DayRemote {
   }
 
   @override
+  Future<Map<String, Map<String, Object?>>> fetchCustomLifts() async {
+    final snapshot = await _customLifts.get();
+    final out = <String, Map<String, Object?>>{};
+    for (final doc in snapshot.docs) {
+      final data = Map<String, Object?>.from(doc.data());
+      if (data['deleted'] == true) continue;
+      out[doc.id] = data;
+    }
+    return out;
+  }
+
+  @override
+  Future<Map<String, String>> fetchCustomLiftTombstones() async {
+    final snapshot = await _customLifts.get();
+    final out = <String, String>{};
+    for (final doc in snapshot.docs) {
+      final data = doc.data();
+      if (data['deleted'] != true) continue;
+      final stamp = data['updatedAt'] ?? data['deletedAt'];
+      if (stamp is! String || stamp.trim().isEmpty) continue;
+      out[doc.id] = stamp.trim();
+    }
+    return out;
+  }
+
+  @override
+  Future<void> putCustomLift(Map<String, Object?> lift) async {
+    final id = '${lift['id'] ?? ''}'.trim();
+    if (id.isEmpty) return;
+    await _customLifts.doc(id).set(Map<String, dynamic>.from(lift));
+  }
+
+  @override
+  Future<void> putCustomLiftTombstone(String id, String deletedAt) async {
+    final trimmed = id.trim();
+    if (trimmed.isEmpty) return;
+    await _customLifts.doc(trimmed).set({
+      'id': trimmed,
+      'deleted': true,
+      'updatedAt': deletedAt,
+      'deletedAt': deletedAt,
+    });
+  }
+
+  @override
   Future<void> deleteAll() async {
     await _deleteCollection(_days);
     await _deleteCollection(_settings);
+    await _deleteCollection(_customLifts);
   }
 
   Future<void> _deleteCollection(

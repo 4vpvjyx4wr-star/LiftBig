@@ -13,6 +13,7 @@ part 'app_database.g.dart';
     LocalSettings,
     DeletedDays,
     CustomLifts,
+    DeletedCustomLifts,
   ],
 )
 class AppDatabase extends _$AppDatabase {
@@ -31,7 +32,7 @@ class AppDatabase extends _$AppDatabase {
       );
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -63,6 +64,13 @@ class AppDatabase extends _$AppDatabase {
       }
       if (from < 8) {
         await migrator.addColumn(customLifts, customLifts.iconKey);
+      }
+      if (from < 9) {
+        await migrator.addColumn(customLifts, customLifts.instructionsJson);
+        await migrator.addColumn(customLifts, customLifts.tipsJson);
+        await migrator.addColumn(customLifts, customLifts.cuesJson);
+        await migrator.addColumn(customLifts, customLifts.tutorialUrl);
+        await migrator.createTable(deletedCustomLifts);
       }
     },
     beforeOpen: (details) async {

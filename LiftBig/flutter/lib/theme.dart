@@ -199,25 +199,29 @@ LiftBigPalette liftBigPaletteById(String? id, {bool proActive = true}) {
 }
 
 class LiftBigThemeController extends ChangeNotifier {
-  String id = defaultLiftBigThemeId;
-  bool proActive = false;
+  LiftBigThemeController({String? initialId, this.proActive = false})
+    : id = _normalizeThemeId(initialId);
+
+  String id;
+  bool proActive;
 
   /// Pro ids stay stored. The painted palette falls back while Pro is off.
   LiftBigPalette get palette => liftBigPaletteById(id, proActive: proActive);
 
   void applyStored(String? raw, {bool proActive = false}) {
-    final key = raw?.trim() ?? '';
-    var next = defaultLiftBigThemeId;
-    for (final palette in liftBigThemePresets) {
-      if (palette.id == key) {
-        next = palette.id;
-        break;
-      }
-    }
+    final next = _normalizeThemeId(raw);
     final changed = next != id || proActive != this.proActive;
     id = next;
     this.proActive = proActive;
     if (changed) notifyListeners();
+  }
+
+  static String _normalizeThemeId(String? raw) {
+    final key = raw?.trim() ?? '';
+    for (final palette in liftBigThemePresets) {
+      if (palette.id == key) return palette.id;
+    }
+    return defaultLiftBigThemeId;
   }
 
   void setProActive(bool active) {
@@ -538,21 +542,64 @@ const List<LiftBigPalette> liftBigThemePresets = [
   ),
 ];
 
-/// A short notice at the top of the screen, clear of the bottom bar.
+/// A short notice at the top of the screen, styled like a phone banner.
 void showLiftBigNotice(BuildContext context, String message) {
   final messenger = ScaffoldMessenger.of(context);
   final media = MediaQuery.of(context);
-  final top = media.padding.top + 8;
-  final side = ((media.size.width - 280) / 2).clamp(20.0, 80.0);
+  final colors = LiftBigPalette.of(context);
+  // Clear the Dynamic Island / status bar so the banner body stays readable.
+  final bannerTop = media.padding.top + 56;
+  const bannerSlot = 88.0;
+  const side = 12.0;
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(message, textAlign: TextAlign.center),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
       behavior: SnackBarBehavior.floating,
       dismissDirection: DismissDirection.up,
-      margin: EdgeInsets.fromLTRB(side, 0, side, media.size.height - top - 88),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      margin: EdgeInsets.fromLTRB(
+        side,
+        0,
+        side,
+        media.size.height - bannerTop - bannerSlot,
+      ),
+      padding: EdgeInsets.zero,
       duration: const Duration(seconds: 3),
+      content: Material(
+        color: colors.card,
+        elevation: 8,
+        shadowColor: Colors.black54,
+        borderRadius: BorderRadius.circular(14),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: colors.border, width: 1.5),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.info_outline, size: 20, color: colors.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    message,
+                    textAlign: TextAlign.left,
+                    style: TextStyle(
+                      color: colors.foreground,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      height: 1.35,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }
@@ -626,13 +673,14 @@ ThemeData buildLiftBigTheme([LiftBigPalette? palette]) {
     ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
-      backgroundColor: colors.card,
-      elevation: 2,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       contentTextStyle: TextStyle(
         color: colors.foreground,
-        fontSize: 14,
-        fontWeight: FontWeight.w600,
+        fontSize: 13.5,
+        fontWeight: FontWeight.w500,
+        height: 1.35,
       ),
     ),
     dialogTheme: DialogThemeData(

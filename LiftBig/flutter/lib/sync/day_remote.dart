@@ -31,6 +31,16 @@ abstract class DayRemote {
 
   Future<void> putSettings(CloudSettings settings);
 
+  /// Custom library lifts keyed by id. Tombstones use `deleted: true`.
+  Future<Map<String, Map<String, Object?>>> fetchCustomLifts() async =>
+      const {};
+
+  Future<Map<String, String>> fetchCustomLiftTombstones() async => const {};
+
+  Future<void> putCustomLift(Map<String, Object?> lift) async {}
+
+  Future<void> putCustomLiftTombstone(String id, String deletedAt) async {}
+
   /// Every document under `users/{uid}/settings`, keyed by document id.
   Future<Map<String, Map<String, Object?>>> fetchSettingsDocuments() async {
     final settings = await fetchSettings();

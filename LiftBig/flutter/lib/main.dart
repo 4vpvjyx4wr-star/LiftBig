@@ -26,11 +26,15 @@ Future<void> main() async {
     journal: journal,
     notifications: notifications,
   );
-  // The first frame needs Firebase's answer and a restored rest timer. The
-  // timer schedules notifications, so it loads after they initialize.
-  final (firebaseReady, _) = await (
+  // First frame needs Firebase, a restored rest timer, and the local theme so
+  // the default palette never flashes before the user's saved choice.
+  final (firebaseReady, _, themeId, proActive) = await (
     initializeFirebaseIfReady(),
     notifications.initialize().then((_) => restTimer.load()),
+    journal.loadColorThemeId(),
+    ProStatus(
+      unlockStore: JournalTesterUnlockStore(journal),
+    ).refresh(),
   ).wait;
   final sync = SyncController(journal: journal, firebaseReady: firebaseReady);
   final dailyReminder = FlutterDailyLiftReminderScheduler(
@@ -42,6 +46,8 @@ Future<void> main() async {
       sync: sync,
       restTimer: restTimer,
       dailyReminder: dailyReminder,
+      initialThemeId: themeId,
+      initialProActive: proActive,
     ),
   );
   unawaited(_finishStartup(journal, sync, dailyReminder));
@@ -67,12 +73,16 @@ class LiftBigApp extends StatefulWidget {
     required this.sync,
     required this.restTimer,
     required this.dailyReminder,
+    this.initialThemeId,
+    this.initialProActive = false,
   });
 
   final JournalRepository journal;
   final SyncController sync;
   final RestTimerController restTimer;
   final DailyLiftReminderScheduler dailyReminder;
+  final String? initialThemeId;
+  final bool initialProActive;
 
   @override
   State<LiftBigApp> createState() => _LiftBigAppState();
@@ -91,10 +101,13 @@ class _LiftBigAppState extends State<LiftBigApp>
       vsync: this,
       duration: const Duration(seconds: 24),
     );
-    _themes = LiftBigThemeController();
+    _themes = LiftBigThemeController(
+      initialId: widget.initialThemeId,
+      proActive: widget.initialProActive,
+    );
     _themes.addListener(_onTheme);
     widget.sync.addListener(_onAccountSync);
-    _loadTheme();
+    _syncBackdropMotion();
   }
 
   var _sawSettingsRevision = 0;

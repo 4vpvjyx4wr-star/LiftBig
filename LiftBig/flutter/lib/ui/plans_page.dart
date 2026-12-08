@@ -16,6 +16,7 @@ import 'liftbig_sheet.dart';
 import 'motion.dart';
 import 'plan_schedule_sheet.dart';
 import 'plan_workout_row.dart';
+import 'active_plan_editor_sheet.dart';
 import 'build_plan_sheet.dart';
 import 'section_card.dart';
 import 'workout_shuffle_sheet.dart';
@@ -226,20 +227,27 @@ class _PlansPageState extends State<PlansPage> {
     );
   }
 
-  Future<void> _schedulePlan(String planTitle, List<CatalogWorkout> workouts) async {
+  Future<void> _schedulePlan(
+    String planTitle,
+    List<CatalogWorkout> workouts, {
+    String? planId,
+  }) async {
     if (workouts.isEmpty) return;
-    final startDateKey = await showPlanScheduleStartDateSheet(
+    final schedule = await showPlanScheduleStartDateSheet(
       context,
       planTitle: planTitle,
       workoutCount: workouts.length,
     );
-    if (!mounted || startDateKey == null) return;
+    if (!mounted || schedule == null) return;
 
     final daysWritten = await applyPlanScheduleToJournal(
       journal: widget.journal,
-      startDateKey: startDateKey,
+      startDateKey: schedule.startDateKey,
+      endDateKey: schedule.endDateKey,
       planName: planTitle,
       workouts: workouts,
+      preferredLiftWeekdays: schedule.preferredLiftWeekdays,
+      preferredRestWeekdays: schedule.preferredRestWeekdays,
       confirmConflict: (message) async {
         final ok = await showDialog<bool>(
           context: context,
@@ -266,12 +274,118 @@ class _PlansPageState extends State<PlansPage> {
       showLiftBigNotice(context, 'Nothing was scheduled.');
       return;
     }
+    await widget.journal.saveActivePlanSchedule(
+      ActivePlanSchedule(
+        planName: planTitle,
+        planId: planId,
+        startDateKey: schedule.startDateKey,
+        endDateKey: schedule.endDateKey,
+        preferredLiftWeekdays: schedule.preferredLiftWeekdays,
+        preferredRestWeekdays: schedule.preferredRestWeekdays,
+      ),
+    );
     showLiftBigNotice(
       context,
       '$planTitle added to $daysWritten ${daysWritten == 1 ? 'day' : 'days'} on your calendar.',
     );
-    widget.onPlanScheduled?.call(startDateKey);
+    widget.onPlanScheduled?.call(schedule.startDateKey);
     await _loadCalendarPlan();
+  }
+
+  Future<void> _openActivePlanEditor(
+    LiftBigCatalog catalog,
+    List<PremadePlan> customPlans,
+  ) async {
+    final name = _calendarPlanName?.trim();
+    if (name == null || name.isEmpty) {
+      await _pickAndScheduleFromPage(catalog, customPlans);
+      return;
+    }
+    final stored = await widget.journal.loadActivePlanSchedule();
+    PremadePlan? plan;
+    final planId = stored?.planId?.trim();
+    if (planId != null && planId.isNotEmpty) {
+      for (final candidate in [...customPlans, ...catalog.plans]) {
+        if (candidate.id == planId && candidate.workouts.isNotEmpty) {
+          plan = candidate;
+          break;
+        }
+      }
+    }
+    if (plan == null) {
+      for (final candidate in [...customPlans, ...catalog.plans]) {
+        if (candidate.name == name && candidate.workouts.isNotEmpty) {
+          plan = candidate;
+          break;
+        }
+      }
+    }
+    if (plan == null) {
+      final days = await widget.journal.allDays();
+      plan = premadePlanFromJournalDays(
+        planName: name,
+        days: days,
+        planId: planId,
+      );
+    }
+    if (plan == null) {
+      showLiftBigNotice(
+        context,
+        'This plan is on your calendar, but its workouts are not saved. Change plan to schedule one you can edit.',
+      );
+      return;
+    }
+    final saved = await showActivePlanEditorSheet(
+      context,
+      journal: widget.journal,
+      catalog: catalog,
+      plan: plan,
+      customPlans: customPlans,
+      initialSchedule: stored?.planName == plan.name
+          ? stored
+          : ActivePlanSchedule(planName: plan.name, planId: plan.id),
+    );
+    if (!mounted || saved != true) return;
+    setState(() {
+      _customPlansFuture = loadCustomPlans(
+        journal: widget.journal,
+        catalog: catalog,
+      );
+    });
+    await _loadCalendarPlan();
+  }
+
+  Future<void> _pickAndScheduleFromPage(
+    LiftBigCatalog catalog,
+    List<PremadePlan> customPlans,
+  ) async {
+    final plans = plansWithFavoritesFirst([
+      ...catalog.plans,
+      ...customPlans.where((plan) => plan.workouts.isNotEmpty),
+    ], _favoritePlanIds);
+    final picked = await showLiftBigSheet<PremadePlan>(
+      context,
+      backgroundColor: context.liftBig.background,
+      builder: (context) => ListView(
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+            child: Text(
+              'Choose a Current Plan',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+            ),
+          ),
+          for (final plan in plans)
+            ListTile(
+              title: Text(plan.name),
+              subtitle: Text('${plan.workouts.length} workouts.'),
+              onTap: () => Navigator.of(context).pop(plan),
+            ),
+        ],
+      ),
+    );
+    if (picked == null) return;
+    await _schedulePlan(picked.name, picked.workouts, planId: picked.id);
   }
 
   void _shuffle(LiftBigCatalog catalog) {
@@ -476,6 +590,7 @@ class _PlansPageState extends State<PlansPage> {
               onBuildPlan: () => _openBuildPlanSheet(catalog),
               onPastePlan: () => _openPastePlanSheet(catalog),
               onEditCustomPlan: (plan) => _editCustomPlan(catalog, plan),
+              onOpenActivePlan: () => _openActivePlanEditor(catalog, customPlans),
               favoritePlanIds: _favoritePlanIds,
               onFavoriteChanged: _setFavorite,
               calendarPlanName: _calendarPlanName,
@@ -488,7 +603,9 @@ class _PlansPageState extends State<PlansPage> {
   }
 }
 
-class _PlansBody extends StatelessWidget {
+enum _PlanCategory { premade, favorites, community, custom }
+
+class _PlansBody extends StatefulWidget {
   const _PlansBody({
     required this.catalog,
     required this.customPlans,
@@ -508,6 +625,7 @@ class _PlansBody extends StatelessWidget {
     required this.onBuildPlan,
     required this.onPastePlan,
     required this.onEditCustomPlan,
+    required this.onOpenActivePlan,
     required this.favoritePlanIds,
     required this.onFavoriteChanged,
     required this.calendarPlanName,
@@ -532,36 +650,40 @@ class _PlansBody extends StatelessWidget {
   final VoidCallback onBuildPlan;
   final VoidCallback onPastePlan;
   final ValueChanged<PremadePlan> onEditCustomPlan;
+  final VoidCallback onOpenActivePlan;
   final Set<String> favoritePlanIds;
   final Future<void> Function(String planId, bool favorited) onFavoriteChanged;
   final String? calendarPlanName;
 
+  @override
+  State<_PlansBody> createState() => _PlansBodyState();
+}
+
+class _PlansBodyState extends State<_PlansBody> {
+  _PlanCategory? _selected;
+
   List<PremadePlan> get _premadePlans => [
-        ...catalog.plans,
-        if (catalog.starterWorkouts.isNotEmpty)
+        ...widget.catalog.plans,
+        if (widget.catalog.starterWorkouts.isNotEmpty)
           PremadePlan(
             id: 'starter-workouts',
             name: 'Starter workouts',
             purpose: 'Single sessions that are not part of a multi-day plan.',
-            workouts: catalog.starterWorkouts,
+            workouts: widget.catalog.starterWorkouts,
           ),
       ];
 
-  PremadePlan? get _currentEditablePlan {
-    final name = calendarPlanName?.trim();
-    if (name == null || name.isEmpty) return null;
-    for (final plan in customPlans) {
-      if (plan.name == name &&
-          plan.workouts.isNotEmpty &&
-          !plan.id.startsWith('journal:')) {
-        return plan;
-      }
-    }
-    return null;
+  List<PremadePlan> get _favoritePlans {
+    final byId = <String, PremadePlan>{
+      for (final plan in [..._premadePlans, ...widget.customPlans]) plan.id: plan,
+    };
+    return [
+      for (final id in widget.favoritePlanIds)
+        if (byId[id] case final plan?) plan,
+    ];
   }
 
   Future<void> _openCurrentPlanSheet(BuildContext context) async {
-    final editable = _currentEditablePlan;
     final action = await showLiftBigSheet<_CurrentPlanAction>(
       context,
       backgroundColor: context.liftBig.background,
@@ -576,8 +698,8 @@ class _PlansBody extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              calendarPlanName?.trim().isNotEmpty == true
-                  ? calendarPlanName!
+              widget.calendarPlanName?.trim().isNotEmpty == true
+                  ? widget.calendarPlanName!
                   : 'No current plan.',
               style: TextStyle(
                 color: colors.muted,
@@ -586,22 +708,21 @@ class _PlansBody extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            if (editable != null)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(Icons.edit_outlined, color: colors.primary),
-                title: const Text(
-                  'Edit current plan',
-                  style: TextStyle(fontWeight: FontWeight.w700),
-                ),
-                subtitle: Text(
-                  'Open ${editable.name} in the plan builder.',
-                  style: TextStyle(color: colors.muted),
-                ),
-                onTap: () => Navigator.of(context).pop(
-                  _CurrentPlanAction.edit(editable),
-                ),
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.view_week_outlined, color: colors.primary),
+              title: const Text(
+                'View & edit schedule',
+                style: TextStyle(fontWeight: FontWeight.w700),
               ),
+              subtitle: Text(
+                'See days and lifts, add rest days, and set lift/rest weekdays.',
+                style: TextStyle(color: colors.muted),
+              ),
+              onTap: () => Navigator.of(context).pop(
+                const _CurrentPlanAction.editSchedule(),
+              ),
+            ),
             ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Icon(Icons.swap_horiz_rounded, color: colors.primary),
@@ -622,8 +743,8 @@ class _PlansBody extends StatelessWidget {
       },
     );
     if (action == null) return;
-    if (action.editPlan != null) {
-      onEditCustomPlan(action.editPlan!);
+    if (action.openSchedule) {
+      widget.onOpenActivePlan();
       return;
     }
     if (!context.mounted) return;
@@ -633,8 +754,8 @@ class _PlansBody extends StatelessWidget {
   Future<void> _pickAndSchedulePlan(BuildContext context) async {
     final plans = plansWithFavoritesFirst([
       ..._premadePlans,
-      ...customPlans.where((plan) => plan.workouts.isNotEmpty),
-    ], favoritePlanIds);
+      ...widget.customPlans.where((plan) => plan.workouts.isNotEmpty),
+    ], widget.favoritePlanIds);
     final picked = await showLiftBigSheet<PremadePlan>(
       context,
       backgroundColor: context.liftBig.background,
@@ -664,160 +785,225 @@ class _PlansBody extends StatelessWidget {
       ),
     );
     if (picked == null) return;
-    await onSchedulePlan(picked.name, picked.workouts);
+    await widget.onSchedulePlan(picked.name, picked.workouts);
+  }
+
+  void _selectCategory(_PlanCategory category) {
+    setState(() {
+      _selected = _selected == category ? null : category;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colors = context.liftBig;
+    final selected = _selected;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
       children: [
         _CurrentPlanHeader(
-          planName: calendarPlanName,
+          planName: widget.calendarPlanName,
           onTap: () => _openCurrentPlanSheet(context),
         ),
-        const SizedBox(height: 20),
-        _SearchablePlanSection(
-          title: 'Premade Plans',
-          catalog: catalog,
-          plans: _premadePlans,
-          onLog: onAddToDay,
-          favoritePlanIds: favoritePlanIds,
-          onFavoriteChanged: onFavoriteChanged,
-        ),
-        _SearchablePlanSection(
-          title: 'Community Plans',
-          catalog: catalog,
-          plans: const [],
-          onLog: onAddToDay,
-          favoritePlanIds: favoritePlanIds,
-          onFavoriteChanged: onFavoriteChanged,
-          header: Padding(
-            padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
-            child: Text(
-              'Sharing plans with other people is not available yet. There is no upload, account, or feed.',
-              style: TextStyle(color: colors.muted, height: 1.35),
-            ),
-          ),
-        ),
-        _SearchablePlanSection(
-          title: 'Custom Plans',
-          catalog: catalog,
-          plans: customPlans,
-          onLog: onAddToDay,
-          favoritePlanIds: favoritePlanIds,
-          onFavoriteChanged: onFavoriteChanged,
-          onEditPlan: onEditCustomPlan,
-          emptyMessage: 'You have not created a plan yet.',
-        ),
-        LiftBigSectionCard(
-          title: 'Get a recommendation',
+        const SizedBox(height: 6),
+        Column(
           children: [
-            Text(
-              'Not sure which plan to use? Answer a few questions and we will suggest one.',
-              style: TextStyle(color: colors.muted, height: 1.35),
+            Row(
+              children: [
+                Expanded(
+                  child: _PlanCategoryTile(
+                    title: 'Premade',
+                    count: _premadePlans.length,
+                    icon: Icons.auto_stories_outlined,
+                    selected: selected == _PlanCategory.premade,
+                    onTap: () => _selectCategory(_PlanCategory.premade),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PlanCategoryTile(
+                    title: 'Favorites',
+                    count: _favoritePlans.length,
+                    icon: Icons.star_outline,
+                    selected: selected == _PlanCategory.favorites,
+                    onTap: () => _selectCategory(_PlanCategory.favorites),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(height: 12),
-            if (showQuiz)
-              Align(
-                alignment: Alignment.centerRight,
-                child: IconButton(
-                  tooltip: quizCollapsed ? 'Expand quiz' : 'Collapse quiz',
-                  onPressed: onToggleQuizCollapsed,
-                  icon: AnimatedRotation(
-                    turns: quizCollapsed ? 0 : 0.5,
-                    duration: LiftBigMotion.medium,
-                    curve: LiftBigMotion.standard,
-                    child: Icon(Icons.expand_more, color: colors.primary),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: _PlanCategoryTile(
+                    title: 'Community',
+                    count: 0,
+                    icon: Icons.groups_outlined,
+                    selected: selected == _PlanCategory.community,
+                    onTap: () => _selectCategory(_PlanCategory.community),
                   ),
                 ),
-              ),
-            if (showQuiz && quizCollapsed)
-              OutlinedButton.icon(
-                onPressed: onToggleQuizCollapsed,
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  foregroundColor: colors.primary,
-                  side: BorderSide(color: colors.border),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _PlanCategoryTile(
+                    title: 'Custom',
+                    count: widget.customPlans.length,
+                    icon: Icons.edit_note_outlined,
+                    selected: selected == _PlanCategory.custom,
+                    onTap: () => _selectCategory(_PlanCategory.custom),
                   ),
                 ),
-                icon: const Icon(Icons.play_arrow_rounded),
-                label: Text(
-                  step >= quizStepCount
-                      ? 'See your recommendations'
-                      : 'Step ${step + 1} of $quizStepCount · Resume',
-                ),
-              )
-            else if (!showQuiz)
-              FilledButton(
-                onPressed: onStartQuiz,
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(52),
-                  textStyle: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                child: const Text('Get a recommendation'),
-              )
-            else
-              _Quiz(
-                step: step,
-                answers: answers,
-                catalog: catalog.quiz,
-                onBack: onQuizBack,
-                onChoose: onQuizChoose,
-                onRestart: onQuizRestart,
-                workoutsFor: (ids) => augmentForFocus(
-                  [
-                    for (final id in ids)
-                      if (catalog.workoutById(id) != null)
-                        catalog.workoutById(id)!,
-                  ],
-                  answers.focus,
-                  catalog.lifts,
-                ),
-                onLog: onLogWorkout,
-                onSchedulePlan: onSchedulePlan,
-              ),
+              ],
+            ),
           ],
         ),
-        const SizedBox(height: 4),
+        if (selected != null) ...[
+          const SizedBox(height: 8),
+          _SearchablePlanSection(
+            title: switch (selected) {
+              _PlanCategory.premade => 'Premade Plans',
+              _PlanCategory.favorites => 'Favorited Plans',
+              _PlanCategory.community => 'Community Plans',
+              _PlanCategory.custom => 'Custom Plans',
+            },
+            catalog: widget.catalog,
+            plans: switch (selected) {
+              _PlanCategory.premade => _premadePlans,
+              _PlanCategory.favorites => _favoritePlans,
+              _PlanCategory.community => const [],
+              _PlanCategory.custom => widget.customPlans,
+            },
+            onLog: widget.onAddToDay,
+            favoritePlanIds: widget.favoritePlanIds,
+            onFavoriteChanged: widget.onFavoriteChanged,
+            initiallyExpanded: true,
+            showCreateButton: selected == _PlanCategory.custom ||
+                selected == _PlanCategory.favorites,
+            onCreatePlan: widget.onBuildPlan,
+            onEditPlan: selected == _PlanCategory.custom ||
+                    selected == _PlanCategory.favorites
+                ? widget.onEditCustomPlan
+                : null,
+            canEditPlan: (plan) =>
+                widget.customPlans.any((custom) => custom.id == plan.id),
+            header: selected == _PlanCategory.community
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 0, 0, 12),
+                    child: Text(
+                      'Sharing plans with other people is not available yet. There is no upload, account, or feed.',
+                      style: TextStyle(color: colors.muted, height: 1.35),
+                    ),
+                  )
+                : null,
+            emptyMessage: switch (selected) {
+              _PlanCategory.favorites => 'Star a plan to see it here.',
+              _PlanCategory.custom => 'You have not created a plan yet.',
+              _PlanCategory.community => null,
+              _PlanCategory.premade => null,
+            },
+          ),
+        ],
+        const SizedBox(height: 6),
+        if (!widget.showQuiz)
+          FilledButton(
+            onPressed: widget.onStartQuiz,
+            style: FilledButton.styleFrom(
+              minimumSize: const Size.fromHeight(44),
+              textStyle: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            child: const Text('Get a recommendation'),
+          )
+        else
+          LiftBigSectionCard(
+            dense: true,
+            title: 'Recommendation quiz',
+            trailing: IconButton(
+              tooltip: widget.quizCollapsed ? 'Expand quiz' : 'Collapse quiz',
+              onPressed: widget.onToggleQuizCollapsed,
+              icon: AnimatedRotation(
+                turns: widget.quizCollapsed ? 0 : 0.5,
+                duration: LiftBigMotion.medium,
+                curve: LiftBigMotion.standard,
+                child: Icon(Icons.expand_more, color: colors.primary),
+              ),
+            ),
+            children: [
+              if (widget.quizCollapsed)
+                OutlinedButton.icon(
+                  onPressed: widget.onToggleQuizCollapsed,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size.fromHeight(44),
+                    foregroundColor: colors.primary,
+                    side: BorderSide(color: colors.border),
+                    textStyle: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  icon: const Icon(Icons.play_arrow_rounded),
+                  label: Text(
+                    widget.step >= quizStepCount
+                        ? 'See your recommendations'
+                        : 'Step ${widget.step + 1} of $quizStepCount · Resume',
+                  ),
+                )
+              else
+                _Quiz(
+                  step: widget.step,
+                  answers: widget.answers,
+                  catalog: widget.catalog.quiz,
+                  onBack: widget.onQuizBack,
+                  onChoose: widget.onQuizChoose,
+                  onRestart: widget.onQuizRestart,
+                  workoutsFor: (ids) => augmentForFocus(
+                    [
+                      for (final id in ids)
+                        if (widget.catalog.workoutById(id) != null)
+                          widget.catalog.workoutById(id)!,
+                    ],
+                    widget.answers.focus,
+                    widget.catalog.lifts,
+                  ),
+                  onLog: widget.onLogWorkout,
+                  onSchedulePlan: widget.onSchedulePlan,
+                ),
+            ],
+          ),
+        const SizedBox(height: 6),
         FilledButton.icon(
-          onPressed: onOpenShuffle,
+          onPressed: widget.onOpenShuffle,
           style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            minimumSize: const Size.fromHeight(44),
+            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.shuffle),
           label: const Text('Workout Shuffle'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         OutlinedButton.icon(
-          onPressed: onBuildPlan,
+          onPressed: widget.onBuildPlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
+            minimumSize: const Size.fromHeight(44),
             foregroundColor: colors.primary,
             side: BorderSide(color: colors.border),
             backgroundColor: colors.card,
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.edit),
           label: const Text('Build Your Own Plan'),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 6),
         OutlinedButton.icon(
-          onPressed: onPastePlan,
+          onPressed: widget.onPastePlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(52),
+            minimumSize: const Size.fromHeight(44),
             foregroundColor: colors.primary,
             side: BorderSide(color: colors.border),
             backgroundColor: colors.card,
-            textStyle: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800),
+            textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.content_paste),
           label: const Text('Paste a plan'),
@@ -827,11 +1013,81 @@ class _PlansBody extends StatelessWidget {
   }
 }
 
-class _CurrentPlanAction {
-  const _CurrentPlanAction.change() : editPlan = null;
-  const _CurrentPlanAction.edit(this.editPlan);
+class _PlanCategoryTile extends StatelessWidget {
+  const _PlanCategoryTile({
+    required this.title,
+    required this.count,
+    required this.icon,
+    required this.selected,
+    required this.onTap,
+  });
 
-  final PremadePlan? editPlan;
+  final String title;
+  final int count;
+  final IconData icon;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.liftBig;
+    return Material(
+      color: selected ? colors.primary.withValues(alpha: 0.16) : colors.card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Ink(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: selected ? colors.primary : colors.border,
+              width: selected ? 1.5 : 1,
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+            child: Row(
+              children: [
+                Icon(icon, color: colors.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      Text(
+                        '$count',
+                        style: TextStyle(
+                          color: colors.muted,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CurrentPlanAction {
+  const _CurrentPlanAction.change() : openSchedule = false;
+  const _CurrentPlanAction.editSchedule() : openSchedule = true;
+
+  final bool openSchedule;
 }
 
 class _CurrentPlanHeader extends StatelessWidget {
@@ -865,7 +1121,7 @@ class _CurrentPlanHeader extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -874,35 +1130,26 @@ class _CurrentPlanHeader extends StatelessWidget {
                   style: TextStyle(
                     color: colors.muted,
                     fontWeight: FontWeight.w700,
-                    fontSize: 13,
+                    fontSize: 11,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 2),
                 Text(
                   showing,
                   style: const TextStyle(
-                    fontSize: 24,
+                    fontSize: 18,
                     fontWeight: FontWeight.w900,
-                    height: 1.15,
+                    height: 1.1,
                   ),
                 ),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    Icon(
-                      Icons.touch_app_outlined,
-                      size: 18,
-                      color: colors.primary,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Tap to change or edit.',
-                      style: TextStyle(
-                        color: colors.primary,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
+                const SizedBox(height: 4),
+                Text(
+                  'Tap to view, schedule, or change',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w700,
+                    fontSize: 12,
+                  ),
                 ),
               ],
             ),
@@ -1439,6 +1686,10 @@ class _SearchablePlanSection extends StatefulWidget {
     this.header,
     this.emptyMessage,
     this.onEditPlan,
+    this.canEditPlan,
+    this.initiallyExpanded = false,
+    this.showCreateButton = false,
+    this.onCreatePlan,
   });
 
   final String title;
@@ -1450,6 +1701,10 @@ class _SearchablePlanSection extends StatefulWidget {
   final Widget? header;
   final String? emptyMessage;
   final ValueChanged<PremadePlan>? onEditPlan;
+  final bool Function(PremadePlan plan)? canEditPlan;
+  final bool initiallyExpanded;
+  final bool showCreateButton;
+  final VoidCallback? onCreatePlan;
 
   @override
   State<_SearchablePlanSection> createState() => _SearchablePlanSectionState();
@@ -1484,7 +1739,8 @@ class _SearchablePlanSectionState extends State<_SearchablePlanSection> {
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
-            initiallyExpanded: false,
+            initiallyExpanded: widget.initiallyExpanded,
+            maintainState: true,
             tilePadding: const EdgeInsets.fromLTRB(16, 4, 12, 4),
             childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
             iconColor: colors.primary,
@@ -1501,6 +1757,12 @@ class _SearchablePlanSectionState extends State<_SearchablePlanSection> {
                     ),
                   ),
                 ),
+                if (widget.showCreateButton && widget.onCreatePlan != null)
+                  IconButton(
+                    tooltip: 'Create plan',
+                    onPressed: widget.onCreatePlan,
+                    icon: Icon(Icons.add_circle_outline, color: colors.primary),
+                  ),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
@@ -1566,9 +1828,10 @@ class _SearchablePlanSectionState extends State<_SearchablePlanSection> {
                     onLog: widget.onLog,
                     favorited: widget.favoritePlanIds.contains(plan.id),
                     onFavoriteChanged: widget.onFavoriteChanged,
-                    onEdit: widget.onEditPlan == null
-                        ? null
-                        : () => widget.onEditPlan!(plan),
+                    onEdit: widget.onEditPlan != null &&
+                            (widget.canEditPlan?.call(plan) ?? true)
+                        ? () => widget.onEditPlan!(plan)
+                        : null,
                   ),
             ],
           ),

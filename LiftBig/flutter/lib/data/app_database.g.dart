@@ -3111,6 +3111,54 @@ class $CustomLiftsTable extends CustomLifts
     requiredDuringInsert: false,
     defaultValue: const Constant('custom'),
   );
+  static const VerificationMeta _instructionsJsonMeta = const VerificationMeta(
+    'instructionsJson',
+  );
+  @override
+  late final GeneratedColumn<String> instructionsJson = GeneratedColumn<String>(
+    'instructions_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _tipsJsonMeta = const VerificationMeta(
+    'tipsJson',
+  );
+  @override
+  late final GeneratedColumn<String> tipsJson = GeneratedColumn<String>(
+    'tips_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _cuesJsonMeta = const VerificationMeta(
+    'cuesJson',
+  );
+  @override
+  late final GeneratedColumn<String> cuesJson = GeneratedColumn<String>(
+    'cues_json',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _tutorialUrlMeta = const VerificationMeta(
+    'tutorialUrl',
+  );
+  @override
+  late final GeneratedColumn<String> tutorialUrl = GeneratedColumn<String>(
+    'tutorial_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -3143,6 +3191,10 @@ class $CustomLiftsTable extends CustomLifts
     summary,
     isCardio,
     iconKey,
+    instructionsJson,
+    tipsJson,
+    cuesJson,
+    tutorialUrl,
     createdAt,
     updatedAt,
   ];
@@ -3210,6 +3262,36 @@ class $CustomLiftsTable extends CustomLifts
         iconKey.isAcceptableOrUnknown(data['icon_key']!, _iconKeyMeta),
       );
     }
+    if (data.containsKey('instructions_json')) {
+      context.handle(
+        _instructionsJsonMeta,
+        instructionsJson.isAcceptableOrUnknown(
+          data['instructions_json']!,
+          _instructionsJsonMeta,
+        ),
+      );
+    }
+    if (data.containsKey('tips_json')) {
+      context.handle(
+        _tipsJsonMeta,
+        tipsJson.isAcceptableOrUnknown(data['tips_json']!, _tipsJsonMeta),
+      );
+    }
+    if (data.containsKey('cues_json')) {
+      context.handle(
+        _cuesJsonMeta,
+        cuesJson.isAcceptableOrUnknown(data['cues_json']!, _cuesJsonMeta),
+      );
+    }
+    if (data.containsKey('tutorial_url')) {
+      context.handle(
+        _tutorialUrlMeta,
+        tutorialUrl.isAcceptableOrUnknown(
+          data['tutorial_url']!,
+          _tutorialUrlMeta,
+        ),
+      );
+    }
     if (data.containsKey('created_at')) {
       context.handle(
         _createdAtMeta,
@@ -3267,6 +3349,22 @@ class $CustomLiftsTable extends CustomLifts
         DriftSqlType.string,
         data['${effectivePrefix}icon_key'],
       )!,
+      instructionsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}instructions_json'],
+      )!,
+      tipsJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tips_json'],
+      )!,
+      cuesJson: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}cues_json'],
+      )!,
+      tutorialUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tutorial_url'],
+      )!,
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}created_at'],
@@ -3297,8 +3395,15 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
   final String summary;
   final bool isCardio;
 
-  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport, custom.
+  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport,
+  /// movement patterns, or custom.
   final String iconKey;
+
+  /// JSON arrays of coaching copy, matching bundled catalog lifts.
+  final String instructionsJson;
+  final String tipsJson;
+  final String cuesJson;
+  final String tutorialUrl;
 
   /// ISO-8601 timestamps for sort / sync.
   final String createdAt;
@@ -3312,6 +3417,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
     required this.summary,
     required this.isCardio,
     required this.iconKey,
+    required this.instructionsJson,
+    required this.tipsJson,
+    required this.cuesJson,
+    required this.tutorialUrl,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -3326,6 +3435,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
     map['summary'] = Variable<String>(summary);
     map['is_cardio'] = Variable<bool>(isCardio);
     map['icon_key'] = Variable<String>(iconKey);
+    map['instructions_json'] = Variable<String>(instructionsJson);
+    map['tips_json'] = Variable<String>(tipsJson);
+    map['cues_json'] = Variable<String>(cuesJson);
+    map['tutorial_url'] = Variable<String>(tutorialUrl);
     map['created_at'] = Variable<String>(createdAt);
     map['updated_at'] = Variable<String>(updatedAt);
     return map;
@@ -3341,6 +3454,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
       summary: Value(summary),
       isCardio: Value(isCardio),
       iconKey: Value(iconKey),
+      instructionsJson: Value(instructionsJson),
+      tipsJson: Value(tipsJson),
+      cuesJson: Value(cuesJson),
+      tutorialUrl: Value(tutorialUrl),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
     );
@@ -3360,6 +3477,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
       summary: serializer.fromJson<String>(json['summary']),
       isCardio: serializer.fromJson<bool>(json['isCardio']),
       iconKey: serializer.fromJson<String>(json['iconKey']),
+      instructionsJson: serializer.fromJson<String>(json['instructionsJson']),
+      tipsJson: serializer.fromJson<String>(json['tipsJson']),
+      cuesJson: serializer.fromJson<String>(json['cuesJson']),
+      tutorialUrl: serializer.fromJson<String>(json['tutorialUrl']),
       createdAt: serializer.fromJson<String>(json['createdAt']),
       updatedAt: serializer.fromJson<String>(json['updatedAt']),
     );
@@ -3376,6 +3497,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
       'summary': serializer.toJson<String>(summary),
       'isCardio': serializer.toJson<bool>(isCardio),
       'iconKey': serializer.toJson<String>(iconKey),
+      'instructionsJson': serializer.toJson<String>(instructionsJson),
+      'tipsJson': serializer.toJson<String>(tipsJson),
+      'cuesJson': serializer.toJson<String>(cuesJson),
+      'tutorialUrl': serializer.toJson<String>(tutorialUrl),
       'createdAt': serializer.toJson<String>(createdAt),
       'updatedAt': serializer.toJson<String>(updatedAt),
     };
@@ -3390,6 +3515,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
     String? summary,
     bool? isCardio,
     String? iconKey,
+    String? instructionsJson,
+    String? tipsJson,
+    String? cuesJson,
+    String? tutorialUrl,
     String? createdAt,
     String? updatedAt,
   }) => CustomLift(
@@ -3401,6 +3530,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
     summary: summary ?? this.summary,
     isCardio: isCardio ?? this.isCardio,
     iconKey: iconKey ?? this.iconKey,
+    instructionsJson: instructionsJson ?? this.instructionsJson,
+    tipsJson: tipsJson ?? this.tipsJson,
+    cuesJson: cuesJson ?? this.cuesJson,
+    tutorialUrl: tutorialUrl ?? this.tutorialUrl,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
   );
@@ -3416,6 +3549,14 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
       summary: data.summary.present ? data.summary.value : this.summary,
       isCardio: data.isCardio.present ? data.isCardio.value : this.isCardio,
       iconKey: data.iconKey.present ? data.iconKey.value : this.iconKey,
+      instructionsJson: data.instructionsJson.present
+          ? data.instructionsJson.value
+          : this.instructionsJson,
+      tipsJson: data.tipsJson.present ? data.tipsJson.value : this.tipsJson,
+      cuesJson: data.cuesJson.present ? data.cuesJson.value : this.cuesJson,
+      tutorialUrl: data.tutorialUrl.present
+          ? data.tutorialUrl.value
+          : this.tutorialUrl,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -3432,6 +3573,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
           ..write('summary: $summary, ')
           ..write('isCardio: $isCardio, ')
           ..write('iconKey: $iconKey, ')
+          ..write('instructionsJson: $instructionsJson, ')
+          ..write('tipsJson: $tipsJson, ')
+          ..write('cuesJson: $cuesJson, ')
+          ..write('tutorialUrl: $tutorialUrl, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3448,6 +3593,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
     summary,
     isCardio,
     iconKey,
+    instructionsJson,
+    tipsJson,
+    cuesJson,
+    tutorialUrl,
     createdAt,
     updatedAt,
   );
@@ -3463,6 +3612,10 @@ class CustomLift extends DataClass implements Insertable<CustomLift> {
           other.summary == this.summary &&
           other.isCardio == this.isCardio &&
           other.iconKey == this.iconKey &&
+          other.instructionsJson == this.instructionsJson &&
+          other.tipsJson == this.tipsJson &&
+          other.cuesJson == this.cuesJson &&
+          other.tutorialUrl == this.tutorialUrl &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt);
 }
@@ -3476,6 +3629,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
   final Value<String> summary;
   final Value<bool> isCardio;
   final Value<String> iconKey;
+  final Value<String> instructionsJson;
+  final Value<String> tipsJson;
+  final Value<String> cuesJson;
+  final Value<String> tutorialUrl;
   final Value<String> createdAt;
   final Value<String> updatedAt;
   final Value<int> rowid;
@@ -3488,6 +3645,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
     this.summary = const Value.absent(),
     this.isCardio = const Value.absent(),
     this.iconKey = const Value.absent(),
+    this.instructionsJson = const Value.absent(),
+    this.tipsJson = const Value.absent(),
+    this.cuesJson = const Value.absent(),
+    this.tutorialUrl = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -3501,6 +3662,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
     this.summary = const Value.absent(),
     this.isCardio = const Value.absent(),
     this.iconKey = const Value.absent(),
+    this.instructionsJson = const Value.absent(),
+    this.tipsJson = const Value.absent(),
+    this.cuesJson = const Value.absent(),
+    this.tutorialUrl = const Value.absent(),
     required String createdAt,
     required String updatedAt,
     this.rowid = const Value.absent(),
@@ -3517,6 +3682,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
     Expression<String>? summary,
     Expression<bool>? isCardio,
     Expression<String>? iconKey,
+    Expression<String>? instructionsJson,
+    Expression<String>? tipsJson,
+    Expression<String>? cuesJson,
+    Expression<String>? tutorialUrl,
     Expression<String>? createdAt,
     Expression<String>? updatedAt,
     Expression<int>? rowid,
@@ -3530,6 +3699,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
       if (summary != null) 'summary': summary,
       if (isCardio != null) 'is_cardio': isCardio,
       if (iconKey != null) 'icon_key': iconKey,
+      if (instructionsJson != null) 'instructions_json': instructionsJson,
+      if (tipsJson != null) 'tips_json': tipsJson,
+      if (cuesJson != null) 'cues_json': cuesJson,
+      if (tutorialUrl != null) 'tutorial_url': tutorialUrl,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
@@ -3545,6 +3718,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
     Value<String>? summary,
     Value<bool>? isCardio,
     Value<String>? iconKey,
+    Value<String>? instructionsJson,
+    Value<String>? tipsJson,
+    Value<String>? cuesJson,
+    Value<String>? tutorialUrl,
     Value<String>? createdAt,
     Value<String>? updatedAt,
     Value<int>? rowid,
@@ -3558,6 +3735,10 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
       summary: summary ?? this.summary,
       isCardio: isCardio ?? this.isCardio,
       iconKey: iconKey ?? this.iconKey,
+      instructionsJson: instructionsJson ?? this.instructionsJson,
+      tipsJson: tipsJson ?? this.tipsJson,
+      cuesJson: cuesJson ?? this.cuesJson,
+      tutorialUrl: tutorialUrl ?? this.tutorialUrl,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
@@ -3591,6 +3772,18 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
     if (iconKey.present) {
       map['icon_key'] = Variable<String>(iconKey.value);
     }
+    if (instructionsJson.present) {
+      map['instructions_json'] = Variable<String>(instructionsJson.value);
+    }
+    if (tipsJson.present) {
+      map['tips_json'] = Variable<String>(tipsJson.value);
+    }
+    if (cuesJson.present) {
+      map['cues_json'] = Variable<String>(cuesJson.value);
+    }
+    if (tutorialUrl.present) {
+      map['tutorial_url'] = Variable<String>(tutorialUrl.value);
+    }
     if (createdAt.present) {
       map['created_at'] = Variable<String>(createdAt.value);
     }
@@ -3614,8 +3807,228 @@ class CustomLiftsCompanion extends UpdateCompanion<CustomLift> {
           ..write('summary: $summary, ')
           ..write('isCardio: $isCardio, ')
           ..write('iconKey: $iconKey, ')
+          ..write('instructionsJson: $instructionsJson, ')
+          ..write('tipsJson: $tipsJson, ')
+          ..write('cuesJson: $cuesJson, ')
+          ..write('tutorialUrl: $tutorialUrl, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $DeletedCustomLiftsTable extends DeletedCustomLifts
+    with TableInfo<$DeletedCustomLiftsTable, DeletedCustomLift> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $DeletedCustomLiftsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _deletedAtMeta = const VerificationMeta(
+    'deletedAt',
+  );
+  @override
+  late final GeneratedColumn<String> deletedAt = GeneratedColumn<String>(
+    'deleted_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, deletedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'deleted_custom_lifts';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<DeletedCustomLift> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('deleted_at')) {
+      context.handle(
+        _deletedAtMeta,
+        deletedAt.isAcceptableOrUnknown(data['deleted_at']!, _deletedAtMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_deletedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  DeletedCustomLift map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return DeletedCustomLift(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}id'],
+      )!,
+      deletedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}deleted_at'],
+      )!,
+    );
+  }
+
+  @override
+  $DeletedCustomLiftsTable createAlias(String alias) {
+    return $DeletedCustomLiftsTable(attachedDatabase, alias);
+  }
+}
+
+class DeletedCustomLift extends DataClass
+    implements Insertable<DeletedCustomLift> {
+  final String id;
+
+  /// ISO-8601. Compared with the lift's `updatedAt` during sync merge.
+  final String deletedAt;
+  const DeletedCustomLift({required this.id, required this.deletedAt});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['deleted_at'] = Variable<String>(deletedAt);
+    return map;
+  }
+
+  DeletedCustomLiftsCompanion toCompanion(bool nullToAbsent) {
+    return DeletedCustomLiftsCompanion(
+      id: Value(id),
+      deletedAt: Value(deletedAt),
+    );
+  }
+
+  factory DeletedCustomLift.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return DeletedCustomLift(
+      id: serializer.fromJson<String>(json['id']),
+      deletedAt: serializer.fromJson<String>(json['deletedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'deletedAt': serializer.toJson<String>(deletedAt),
+    };
+  }
+
+  DeletedCustomLift copyWith({String? id, String? deletedAt}) =>
+      DeletedCustomLift(
+        id: id ?? this.id,
+        deletedAt: deletedAt ?? this.deletedAt,
+      );
+  DeletedCustomLift copyWithCompanion(DeletedCustomLiftsCompanion data) {
+    return DeletedCustomLift(
+      id: data.id.present ? data.id.value : this.id,
+      deletedAt: data.deletedAt.present ? data.deletedAt.value : this.deletedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeletedCustomLift(')
+          ..write('id: $id, ')
+          ..write('deletedAt: $deletedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, deletedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is DeletedCustomLift &&
+          other.id == this.id &&
+          other.deletedAt == this.deletedAt);
+}
+
+class DeletedCustomLiftsCompanion extends UpdateCompanion<DeletedCustomLift> {
+  final Value<String> id;
+  final Value<String> deletedAt;
+  final Value<int> rowid;
+  const DeletedCustomLiftsCompanion({
+    this.id = const Value.absent(),
+    this.deletedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  DeletedCustomLiftsCompanion.insert({
+    required String id,
+    required String deletedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       deletedAt = Value(deletedAt);
+  static Insertable<DeletedCustomLift> custom({
+    Expression<String>? id,
+    Expression<String>? deletedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (deletedAt != null) 'deleted_at': deletedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  DeletedCustomLiftsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? deletedAt,
+    Value<int>? rowid,
+  }) {
+    return DeletedCustomLiftsCompanion(
+      id: id ?? this.id,
+      deletedAt: deletedAt ?? this.deletedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (deletedAt.present) {
+      map['deleted_at'] = Variable<String>(deletedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('DeletedCustomLiftsCompanion(')
+          ..write('id: $id, ')
+          ..write('deletedAt: $deletedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -3631,6 +4044,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $LocalSettingsTable localSettings = $LocalSettingsTable(this);
   late final $DeletedDaysTable deletedDays = $DeletedDaysTable(this);
   late final $CustomLiftsTable customLifts = $CustomLiftsTable(this);
+  late final $DeletedCustomLiftsTable deletedCustomLifts =
+      $DeletedCustomLiftsTable(this);
   late final Index idxDaysUpdatedAt = Index(
     'idx_days_updated_at',
     'CREATE INDEX idx_days_updated_at ON days (updated_at)',
@@ -3654,6 +4069,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     localSettings,
     deletedDays,
     customLifts,
+    deletedCustomLifts,
     idxDaysUpdatedAt,
     idxExercisesDateKey,
     idxSetsExerciseId,
@@ -5545,6 +5961,10 @@ typedef $$CustomLiftsTableCreateCompanionBuilder =
       Value<String> summary,
       Value<bool> isCardio,
       Value<String> iconKey,
+      Value<String> instructionsJson,
+      Value<String> tipsJson,
+      Value<String> cuesJson,
+      Value<String> tutorialUrl,
       required String createdAt,
       required String updatedAt,
       Value<int> rowid,
@@ -5559,6 +5979,10 @@ typedef $$CustomLiftsTableUpdateCompanionBuilder =
       Value<String> summary,
       Value<bool> isCardio,
       Value<String> iconKey,
+      Value<String> instructionsJson,
+      Value<String> tipsJson,
+      Value<String> cuesJson,
+      Value<String> tutorialUrl,
       Value<String> createdAt,
       Value<String> updatedAt,
       Value<int> rowid,
@@ -5610,6 +6034,26 @@ class $$CustomLiftsTableFilterComposer
 
   ColumnFilters<String> get iconKey => $composableBuilder(
     column: $table.iconKey,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get instructionsJson => $composableBuilder(
+    column: $table.instructionsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tipsJson => $composableBuilder(
+    column: $table.tipsJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get cuesJson => $composableBuilder(
+    column: $table.cuesJson,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tutorialUrl => $composableBuilder(
+    column: $table.tutorialUrl,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5673,6 +6117,26 @@ class $$CustomLiftsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get instructionsJson => $composableBuilder(
+    column: $table.instructionsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tipsJson => $composableBuilder(
+    column: $table.tipsJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get cuesJson => $composableBuilder(
+    column: $table.cuesJson,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get tutorialUrl => $composableBuilder(
+    column: $table.tutorialUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -5718,6 +6182,22 @@ class $$CustomLiftsTableAnnotationComposer
 
   GeneratedColumn<String> get iconKey =>
       $composableBuilder(column: $table.iconKey, builder: (column) => column);
+
+  GeneratedColumn<String> get instructionsJson => $composableBuilder(
+    column: $table.instructionsJson,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get tipsJson =>
+      $composableBuilder(column: $table.tipsJson, builder: (column) => column);
+
+  GeneratedColumn<String> get cuesJson =>
+      $composableBuilder(column: $table.cuesJson, builder: (column) => column);
+
+  GeneratedColumn<String> get tutorialUrl => $composableBuilder(
+    column: $table.tutorialUrl,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -5765,6 +6245,10 @@ class $$CustomLiftsTableTableManager
                 Value<String> summary = const Value.absent(),
                 Value<bool> isCardio = const Value.absent(),
                 Value<String> iconKey = const Value.absent(),
+                Value<String> instructionsJson = const Value.absent(),
+                Value<String> tipsJson = const Value.absent(),
+                Value<String> cuesJson = const Value.absent(),
+                Value<String> tutorialUrl = const Value.absent(),
                 Value<String> createdAt = const Value.absent(),
                 Value<String> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -5777,6 +6261,10 @@ class $$CustomLiftsTableTableManager
                 summary: summary,
                 isCardio: isCardio,
                 iconKey: iconKey,
+                instructionsJson: instructionsJson,
+                tipsJson: tipsJson,
+                cuesJson: cuesJson,
+                tutorialUrl: tutorialUrl,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -5791,6 +6279,10 @@ class $$CustomLiftsTableTableManager
                 Value<String> summary = const Value.absent(),
                 Value<bool> isCardio = const Value.absent(),
                 Value<String> iconKey = const Value.absent(),
+                Value<String> instructionsJson = const Value.absent(),
+                Value<String> tipsJson = const Value.absent(),
+                Value<String> cuesJson = const Value.absent(),
+                Value<String> tutorialUrl = const Value.absent(),
                 required String createdAt,
                 required String updatedAt,
                 Value<int> rowid = const Value.absent(),
@@ -5803,6 +6295,10 @@ class $$CustomLiftsTableTableManager
                 summary: summary,
                 isCardio: isCardio,
                 iconKey: iconKey,
+                instructionsJson: instructionsJson,
+                tipsJson: tipsJson,
+                cuesJson: cuesJson,
+                tutorialUrl: tutorialUrl,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 rowid: rowid,
@@ -5841,6 +6337,173 @@ typedef $$CustomLiftsTableProcessedTableManager =
       CustomLift,
       PrefetchHooks Function()
     >;
+typedef $$DeletedCustomLiftsTableCreateCompanionBuilder =
+    DeletedCustomLiftsCompanion Function({
+      required String id,
+      required String deletedAt,
+      Value<int> rowid,
+    });
+typedef $$DeletedCustomLiftsTableUpdateCompanionBuilder =
+    DeletedCustomLiftsCompanion Function({
+      Value<String> id,
+      Value<String> deletedAt,
+      Value<int> rowid,
+    });
+
+class $$DeletedCustomLiftsTableFilterComposer
+    extends Composer<_$AppDatabase, $DeletedCustomLiftsTable> {
+  $$DeletedCustomLiftsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$DeletedCustomLiftsTableOrderingComposer
+    extends Composer<_$AppDatabase, $DeletedCustomLiftsTable> {
+  $$DeletedCustomLiftsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get deletedAt => $composableBuilder(
+    column: $table.deletedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$DeletedCustomLiftsTableAnnotationComposer
+    extends Composer<_$AppDatabase, $DeletedCustomLiftsTable> {
+  $$DeletedCustomLiftsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get deletedAt =>
+      $composableBuilder(column: $table.deletedAt, builder: (column) => column);
+}
+
+class $$DeletedCustomLiftsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $DeletedCustomLiftsTable,
+          DeletedCustomLift,
+          $$DeletedCustomLiftsTableFilterComposer,
+          $$DeletedCustomLiftsTableOrderingComposer,
+          $$DeletedCustomLiftsTableAnnotationComposer,
+          $$DeletedCustomLiftsTableCreateCompanionBuilder,
+          $$DeletedCustomLiftsTableUpdateCompanionBuilder,
+          (
+            DeletedCustomLift,
+            BaseReferences<
+              _$AppDatabase,
+              $DeletedCustomLiftsTable,
+              DeletedCustomLift
+            >,
+          ),
+          DeletedCustomLift,
+          PrefetchHooks Function()
+        > {
+  $$DeletedCustomLiftsTableTableManager(
+    _$AppDatabase db,
+    $DeletedCustomLiftsTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$DeletedCustomLiftsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$DeletedCustomLiftsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$DeletedCustomLiftsTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> deletedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => DeletedCustomLiftsCompanion(
+                id: id,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String deletedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => DeletedCustomLiftsCompanion.insert(
+                id: id,
+                deletedAt: deletedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$DeletedCustomLiftsTable, DeletedCustomLift>(
+                    table,
+                  ),
+                  BaseReferences<
+                    _$AppDatabase,
+                    $DeletedCustomLiftsTable,
+                    DeletedCustomLift
+                  >(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$DeletedCustomLiftsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $DeletedCustomLiftsTable,
+      DeletedCustomLift,
+      $$DeletedCustomLiftsTableFilterComposer,
+      $$DeletedCustomLiftsTableOrderingComposer,
+      $$DeletedCustomLiftsTableAnnotationComposer,
+      $$DeletedCustomLiftsTableCreateCompanionBuilder,
+      $$DeletedCustomLiftsTableUpdateCompanionBuilder,
+      (
+        DeletedCustomLift,
+        BaseReferences<
+          _$AppDatabase,
+          $DeletedCustomLiftsTable,
+          DeletedCustomLift
+        >,
+      ),
+      DeletedCustomLift,
+      PrefetchHooks Function()
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -5856,4 +6519,6 @@ class $AppDatabaseManager {
       $$DeletedDaysTableTableManager(_db, _db.deletedDays);
   $$CustomLiftsTableTableManager get customLifts =>
       $$CustomLiftsTableTableManager(_db, _db.customLifts);
+  $$DeletedCustomLiftsTableTableManager get deletedCustomLifts =>
+      $$DeletedCustomLiftsTableTableManager(_db, _db.deletedCustomLifts);
 }

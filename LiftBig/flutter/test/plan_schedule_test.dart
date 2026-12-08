@@ -178,4 +178,73 @@ void main() {
     expect(calendarPlanName(days.where((day) => day.dateKey != '2026-10-22'), '2026-10-22'), 'Later Plan');
     expect(calendarPlanName(const [(dateKey: '2026-10-01', planName: 'Only Past')], '2026-10-22'), 'Only Past');
   });
+
+  CatalogWorkout _day(String id, String name) {
+    return CatalogWorkout(
+      id: id,
+      name: name,
+      folderId: 'p',
+      notes: '',
+      lifts: [
+        CatalogLift(
+          name: 'Lift',
+          libraryId: 'lift',
+          isCardio: false,
+          isCore: false,
+          isCircuit: false,
+          targetDuration: null,
+          sets: [CatalogSet(reps: '8', weight: '')],
+        ),
+      ],
+    );
+  }
+
+  test('weekday availability places workouts on preferred lift days', () {
+    final slots = [
+      PlanScheduleSlot.workout(_day('w1', 'A')),
+      const PlanScheduleSlot.rest(),
+      PlanScheduleSlot.workout(_day('w2', 'B')),
+    ];
+    // 2026-11-02 is Monday.
+    final preview = buildAvailabilitySchedule(
+      startDateKey: '2026-11-02',
+      endDateKey: '2026-11-15',
+      slots: slots,
+      preferredLiftWeekdays: {DateTime.monday, DateTime.wednesday, DateTime.friday},
+      preferredRestWeekdays: {DateTime.tuesday, DateTime.thursday},
+    );
+    final labels = [
+      for (final entry in preview)
+        '${entry.dateKey}:${entry.isRest ? 'R' : entry.workout!.name}',
+    ];
+    // Plan rest slot lands on Tuesday; B follows on the next lift day (Wed).
+    expect(labels.take(3).toList(), [
+      '2026-11-02:A',
+      '2026-11-03:R',
+      '2026-11-04:B',
+    ]);
+    expect(labels, contains('2026-11-05:R'));
+  });
+
+  test('active plan schedule round-trips markers and weekdays', () {
+    final encoded = const ActivePlanSchedule(
+      planName: 'Push Pull',
+      planId: 'custom:1',
+      startDateKey: '2026-11-02',
+      preferredLiftWeekdays: {1, 3, 5},
+      preferredRestWeekdays: {2, 4},
+      slotMarkers: ['w0', 'rest', 'w1'],
+    ).encode();
+    final decoded = ActivePlanSchedule.decode(encoded)!;
+    expect(decoded.planName, 'Push Pull');
+    expect(decoded.slotMarkers, ['w0', 'rest', 'w1']);
+    expect(decoded.preferredLiftWeekdays, {1, 3, 5});
+    final slots = slotsFromMarkers(
+      [_day('w1', 'A'), _day('w2', 'B')],
+      decoded.slotMarkers,
+    );
+    expect(slots.length, 3);
+    expect(slots[1].isRest, isTrue);
+    expect(slots[0].workout?.name, 'A');
+  });
 }

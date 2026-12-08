@@ -127,12 +127,31 @@ class CustomLifts extends Table {
   TextColumn get summary => text().withDefault(const Constant(''))();
   BoolColumn get isCardio => boolean().withDefault(const Constant(false))();
 
-  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport, custom.
+  /// One of: bodyweight, yoga, cardio, dumbbell, barbell, machine, sport,
+  /// movement patterns, or custom.
   TextColumn get iconKey => text().withDefault(const Constant('custom'))();
+
+  /// JSON arrays of coaching copy, matching bundled catalog lifts.
+  TextColumn get instructionsJson =>
+      text().withDefault(const Constant('[]'))();
+  TextColumn get tipsJson => text().withDefault(const Constant('[]'))();
+  TextColumn get cuesJson => text().withDefault(const Constant('[]'))();
+  TextColumn get tutorialUrl => text().withDefault(const Constant(''))();
 
   /// ISO-8601 timestamps for sort / sync.
   TextColumn get createdAt => text()();
   TextColumn get updatedAt => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Soft-delete markers for synced custom lifts. Schema version 9.
+class DeletedCustomLifts extends Table {
+  TextColumn get id => text()();
+
+  /// ISO-8601. Compared with the lift's `updatedAt` during sync merge.
+  TextColumn get deletedAt => text()();
 
   @override
   Set<Column<Object>> get primaryKey => {id};

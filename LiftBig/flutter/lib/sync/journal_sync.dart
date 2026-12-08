@@ -123,6 +123,10 @@ class JournalSync {
       }
     }
 
+    final customLiftSync = await _syncCustomLifts();
+    uploaded += customLiftSync.uploaded;
+    downloaded += customLiftSync.downloaded;
+
     final premadeIds = premadeTemplateIds;
     final remoteSettings = cloudSettingsFromDocuments(
       await remote.fetchSettingsDocuments(),
@@ -198,6 +202,81 @@ class JournalSync {
       await journal.replaceDay(snapshot.day!);
     });
   }
+
+  Future<({int uploaded, int downloaded})> _syncCustomLifts() async {
+    final localLifts = await journal.allCustomLiftSyncMaps();
+    final localTombs = await journal.listCustomLiftTombstones();
+    final remoteLifts = await remote.fetchCustomLifts();
+    final remoteTombs = await remote.fetchCustomLiftTombstones();
+    final ids = {
+      ...localLifts.keys,
+      ...localTombs.keys,
+      ...remoteLifts.keys,
+      ...remoteTombs.keys,
+    };
+
+    var uploaded = 0;
+    var downloaded = 0;
+    for (final id in ids) {
+      final localStamp = _customLiftStamp(localLifts[id], localTombs[id]);
+      final remoteStamp = _customLiftStamp(remoteLifts[id], remoteTombs[id]);
+      if (localStamp == null && remoteStamp == null) continue;
+
+      final remoteWins = localStamp == null ||
+          (remoteStamp != null && remoteStamp.compareTo(localStamp) > 0);
+      if (remoteWins) {
+        if (remoteTombs.containsKey(id) &&
+            (remoteLifts[id] == null ||
+                (remoteTombs[id]!.compareTo(
+                      '${remoteLifts[id]!['updatedAt'] ?? ''}',
+                    ) >
+                    0))) {
+          await journal.runWithoutLocalWriteNotice(
+            () => journal.applyRemoteCustomLiftDeletion(id, remoteTombs[id]!),
+          );
+        } else if (remoteLifts[id] != null) {
+          await journal.runWithoutLocalWriteNotice(
+            () => journal.upsertCustomLiftFromSyncMap(remoteLifts[id]!),
+          );
+        }
+        downloaded += 1;
+        continue;
+      }
+
+      final localTomb = localTombs[id];
+      if (localTomb != null &&
+          (localLifts[id] == null ||
+              localTomb.compareTo('${localLifts[id]!['updatedAt'] ?? ''}') >
+                  0)) {
+        final remoteTomb = remoteTombs[id];
+        if (remoteTomb != localTomb || remoteLifts.containsKey(id)) {
+          await remote.putCustomLiftTombstone(id, localTomb);
+          uploaded += 1;
+        }
+        continue;
+      }
+
+      final local = localLifts[id];
+      if (local == null) continue;
+      final remoteLift = remoteLifts[id];
+      if (remoteLift == null ||
+          remoteTombs.containsKey(id) ||
+          '${remoteLift['updatedAt']}' != '${local['updatedAt']}') {
+        await remote.putCustomLift(local);
+        uploaded += 1;
+      }
+    }
+    return (uploaded: uploaded, downloaded: downloaded);
+  }
+}
+
+String? _customLiftStamp(Map<String, Object?>? lift, String? tombstone) {
+  final liftStamp = '${lift?['updatedAt'] ?? ''}'.trim();
+  final tomb = tombstone?.trim() ?? '';
+  if (liftStamp.isEmpty && tomb.isEmpty) return null;
+  if (liftStamp.isEmpty) return tomb;
+  if (tomb.isEmpty) return liftStamp;
+  return tomb.compareTo(liftStamp) > 0 ? tomb : liftStamp;
 }
 
 String? _skippedReason({

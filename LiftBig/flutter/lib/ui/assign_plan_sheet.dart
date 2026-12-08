@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../catalog/liftbig_catalog.dart';
+import '../ids.dart';
 import '../journal/journal_repository.dart';
 import '../plans/custom_plans.dart';
 import '../plans/workout_shuffle.dart';
@@ -199,9 +200,24 @@ class _AssignPlanSheetState extends State<AssignPlanSheet> {
       journal: widget.journal,
     );
     if (workout == null || !mounted) return;
+
+    final planName = workout.name.trim().isEmpty ? 'Pasted plan' : workout.name.trim();
+    final existing = await widget.journal.templatesJson();
+    final payload = appendBuiltPlanToTemplatesJson(
+      existing: existing,
+      planName: planName,
+      workouts: [builtWorkoutFromCatalog(workout)],
+      createId: newId,
+    );
+    var assignedName = planName;
+    if (payload != null) {
+      await widget.journal.saveTemplatesJson(payload);
+      assignedName = planName;
+    }
+    if (!mounted) return;
     Navigator.pop(
       context,
-      PlanAssignment(workout: workout, planName: 'Pasted plan'),
+      PlanAssignment(workout: workout, planName: assignedName),
     );
   }
 
