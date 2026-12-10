@@ -266,11 +266,16 @@ void main() {
     expect(catalog.liftById('hip-abductor-machine')!.tutorialUrl, 'https://www.youtube.com/watch?v=2b97cvyH9sE');
     expect(catalog.liftById('sit-up')!.tutorialUrl, 'https://www.youtube.com/watch?v=jDwoBqPH0jk');
     expect(catalog.liftById('sit-up')!.tips, isNotEmpty);
-    expect(catalog.lifts.length, 201);
+    expect(catalog.lifts.length, 205);
     final adductor = catalog.liftById('hip-adductor-machine')!;
     expect(adductor.tutorialUrl, 'https://www.youtube.com/watch?v=rd3e8v8RDCk');
     expect(adductor.muscleGroups, ['adductors']);
-    expect(catalog.plans.length, 71);
+    expect(catalog.liftById('jm-press')!.tutorialUrl, isNotEmpty);
+    expect(catalog.liftById('bayesian-cable-curl')!.tutorialUrl, isNotEmpty);
+    expect(catalog.liftById('reverse-grip-preacher-curl')!.tutorialUrl, isNotEmpty);
+    expect(catalog.liftById('incline-bench-press')!.tutorialUrl, isNotEmpty);
+    expect(catalog.liftById('seated-calf-raise')!.tutorialUrl, isNotEmpty);
+    expect(catalog.plans.length, 66);
     final joeyC4 = catalog.plans.singleWhere((plan) => plan.name == 'Joey C4');
     final monday = joeyC4.workouts.singleWhere((workout) => workout.id == 'plan-joey-c4-mon');
     expect(monday.lifts.first.name, 'Incline DB Press');
@@ -285,9 +290,14 @@ void main() {
     expect(upperA.lifts.first.libraryId, 'incline-dumbbell-press');
     expect(upperA.lifts.first.supersetGroupId, 'plan-joey-c6-upper-a__ss-a');
     expect(upperA.lifts.first.targetRestSeconds, 120);
+    final jtc = catalog.plans.singleWhere((plan) => plan.name == 'JTC27-1');
+    final pushA = jtc.workouts.singleWhere((workout) => workout.id == 'plan-jtc27-1-push-a');
+    expect(pushA.lifts.first.libraryId, 'incline-dumbbell-press');
+    expect(jtc.workouts.any((workout) => workout.id == 'plan-jtc27-1-rest'), isTrue);
     expect(
       catalog.plans.map((plan) => plan.name),
       containsAll([
+        'JTC27-1',
         'Joey C5 V2',
         'Joey Fall Bulk',
         'Joey Fall Bulk v3',
@@ -295,7 +305,7 @@ void main() {
         "Joey's Summer PPL/Core/Cut Split",
       ]),
     );
-    expect(catalog.quiz.length, 65);
+    expect(catalog.quiz.length, 59);
     expect(catalog.plans, isNotEmpty);
     expect(catalog.quiz, isNotEmpty);
     expect(

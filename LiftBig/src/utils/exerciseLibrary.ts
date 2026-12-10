@@ -10,6 +10,7 @@ export const MUSCLE_GROUPS = [
   'hamstrings',
   'glutes',
   'calves',
+  'adductors',
   'core',
   'forearms',
 ] as const
@@ -50,7 +51,7 @@ export const PPL_SPLIT_LABELS: Record<PplSplit, string> = {
 }
 
 
-const LEG_MUSCLES: MuscleGroup[] = ['quads', 'hamstrings', 'glutes', 'calves']
+const LEG_MUSCLES: MuscleGroup[] = ['quads', 'hamstrings', 'glutes', 'calves', 'adductors']
 
 const TAG_ACRONYMS = new Set(['LISS', 'HIIT', 'RFE', 'SUP', 'OLY'])
 
@@ -128,6 +129,7 @@ const MUSCLE_TAG_SYNONYMS: Partial<Record<MuscleGroup, string[]>> = {
   hamstrings: ['ham', 'rdl'],
   glutes: ['glute', 'thrust'],
   calves: ['calf'],
+  adductors: ['adduct', 'inner thigh'],
   core: ['ab', 'abs', 'plank', 'crunch'],
   forearms: ['forearm', 'grip'],
 }
@@ -275,6 +277,7 @@ export const MUSCLE_GROUP_LABELS: Record<MuscleGroup, string> = {
   hamstrings: 'Hamstrings',
   glutes: 'Glutes',
   calves: 'Calves',
+  adductors: 'Adductors',
   core: 'Core',
   forearms: 'Forearms',
 }
@@ -2934,6 +2937,28 @@ export const EXERCISE_LIBRARY: LibraryExercise[] = [
     ],
   }),
   reg({
+    id: 'hip-adductor-machine',
+    name: 'Hip Adductor Machine',
+    muscleGroups: ['adductors'],
+    tags: ['machine', 'inner thigh', 'isolation', 'legs'],
+    equipment: 'Machine',
+    summary: 'Seated inward squeeze against pads to train the inner thighs.',
+    instructions: [
+      'Set the start lever so your legs open to a light inner-thigh stretch, then pick the weight.',
+      'Sit all the way back with your feet on the rests and the pads on the inside of your knees.',
+      'Squeeze your knees together until the pads nearly meet, pause, then let them open over 2–3 seconds.',
+    ],
+    tips: [
+      'Start at a comfortable stretch, not your widest range.',
+      'Stop just before the weight stack touches between reps.',
+    ],
+    cues: [
+      'Sit tall with your back on the pad.',
+      'Squeeze from the inner thighs and pause.',
+      'Slow return, no rocking.',
+    ],
+  }),
+  reg({
     id: 'captains-chair-knee-raise',
     name: "Captain's Chair Knee Raise",
     muscleGroups: ['core'],
@@ -3763,6 +3788,121 @@ export const EXERCISE_LIBRARY: LibraryExercise[] = [
       'Breathe; don’t hold your breath for the whole sit.',
     ],
   }),
+  reg({
+    id: 'incline-bench-press',
+    name: 'Incline Barbell Bench Press',
+    muscleGroups: ['chest', 'shoulders', 'triceps'],
+    tags: ['compound', 'push', 'upper chest', 'barbell'],
+    equipment: 'Barbell',
+    summary:
+      'Barbell press on a low-to-moderate incline to bias the upper chest while still loading the front delts and triceps.',
+    instructions: [
+      'Set the bench about 30–45°; plant feet, pack the shoulder blades, and unrack over the upper chest.',
+      'Lower the bar under control to the upper chest / collarbone line with elbows roughly 45° from the torso.',
+      'Press up in a slight arc without losing scapular contact on the bench.',
+    ],
+    tips: [
+      'Steeper than ~45° turns this into more of a shoulder press—keep the incline modest for upper chest.',
+      'Touch high on the chest; bouncing off the sternum shifts stress into the shoulders.',
+    ],
+    cues: [
+      'Shoulder blades pinched and planted.',
+      'Bar to upper chest; wrists stacked over elbows.',
+      'Drive feet down; don’t shrug the finish.',
+    ],
+  }),
+  reg({
+    id: 'jm-press',
+    name: 'JM Press',
+    muscleGroups: ['triceps'],
+    tags: ['isolation', 'elbow extension', 'bench accessory'],
+    equipment: 'Barbell',
+    summary:
+      'Close-grip press / skull-crusher hybrid that keeps the elbows elevated and drives the bar toward the chin or throat for heavy triceps loading.',
+    instructions: [
+      'Lie on a flat bench and take a close grip (~15–18 in / shoulder-ish, not ultra-narrow).',
+      'Start with the bar over the upper chest; elbows ~45° from the midline and kept up, not dropping to the sides.',
+      'Lower by folding at the elbows so the bar travels toward the chin / lower throat, then punch back to lockout.',
+    ],
+    tips: [
+      'Start lighter than your close-grip bench—tendons need time to catch up to the muscle.',
+      'If elbows get hot or angry, reduce load or swap back to a skull crusher or pushdown.',
+    ],
+    cues: [
+      'Elbows stay up—don’t turn it into a neck press.',
+      'Wrists ready to punch; bar path to chin/throat.',
+      'Smooth lockout without bouncing.',
+    ],
+  }),
+  reg({
+    id: 'bayesian-cable-curl',
+    name: 'Bayesian Cable Curl',
+    muscleGroups: ['biceps'],
+    tags: ['isolation', 'cable', 'long head', 'stretch'],
+    equipment: 'Cable',
+    summary:
+      'Single-arm cable curl facing away from a low pulley so the working arm starts slightly behind the torso for a long-head stretch.',
+    instructions: [
+      'Set a single handle on a low (or hip-height) pulley, grab it, and face away from the stack.',
+      'Step forward until the cable draws the working arm slightly behind the torso; stagger the feet and brace.',
+      'Curl by bending only at the elbow, then lower 2–3 seconds to a full straight arm.',
+    ],
+    tips: [
+      'Keep the elbow just behind the ribs for the whole set—if it drifts forward, you’ve turned it into a regular curl.',
+      'Use less load than standing curls; the stretched bottom is the point.',
+    ],
+    cues: [
+      'Elbow parked behind the torso.',
+      'Chest up; shoulder packed, not rolled forward.',
+      'Full straighten at the bottom every rep.',
+    ],
+  }),
+  reg({
+    id: 'reverse-grip-preacher-curl',
+    name: 'Pronated / Reverse-Grip Preacher Curl',
+    muscleGroups: ['biceps', 'forearms'],
+    tags: ['isolation', 'preacher', 'forearms', 'brachialis'],
+    equipment: 'Barbell',
+    summary:
+      'Preacher curl with a palms-down (pronated) grip to bias the brachialis and brachioradialis while the pad keeps the elbows honest.',
+    instructions: [
+      'Adjust the seat so the upper arms rest flat on the preacher pad with armpits near the top edge.',
+      'Grip an EZ bar or straight bar palms-down, about shoulder width.',
+      'Curl until the forearms approach vertical, then lower under control without dumping the elbows into a hard lockout.',
+    ],
+    tips: [
+      'Use less weight than a regular preacher curl—the reverse grip is forearm-limited.',
+      'Keep wrists firm and neutral; don’t let them bend back under the bar.',
+    ],
+    cues: [
+      'Upper arms glued to the pad.',
+      'Palms down; wrists straight.',
+      'Slow lower—no bouncing off the bottom.',
+    ],
+  }),
+  reg({
+    id: 'seated-calf-raise',
+    name: 'Seated Calf Raise',
+    muscleGroups: ['calves'],
+    tags: ['isolation', 'soleus', 'machine'],
+    equipment: 'Machine',
+    summary:
+      'Bent-knee calf raise on a seated machine that biases the soleus with a full stretch and pause at the bottom.',
+    instructions: [
+      'Sit tall, place the balls of the feet on the platform edge with heels free, and set the knee pad on the lower thighs.',
+      'Release the safety, lower the heels into a full stretch, and pause briefly.',
+      'Press through the balls of the feet to a high squeeze, then lower under control.',
+    ],
+    tips: [
+      'The plan’s cue—full stretch with a pause at the bottom—matters more than bouncing heavy partials.',
+      'Stay upright; leaning way back shortens the range and cheats the soleus.',
+    ],
+    cues: [
+      'Slow into the stretch; pause.',
+      'Drive through the big toe and little toe evenly.',
+      'Squeeze high at the top—no bounce.',
+    ],
+  }),
 ]
 
 import { CARDIO_LIBRARY } from '@/utils/cardioLibrary'
@@ -3981,6 +4121,33 @@ registerExerciseAliases('smith-machine-incline-bench', [
   'smith incline bench',
 ])
 registerExerciseAliases('standing-calf-raise', ['standing calf raise', 'standing calf raises'])
+registerExerciseAliases('seated-calf-raise', ['seated calf raise', 'seated calf raises', 'soleus raise'])
+registerExerciseAliases('incline-bench-press', [
+  'incline barbell press',
+  'incline barbell bench',
+  'incline bench press',
+  'incline bb press',
+])
+registerExerciseAliases('jm-press', ['jm press', 'j.m. press', 'jm presses'])
+registerExerciseAliases('bayesian-cable-curl', [
+  'bayesian curl',
+  'bayesian curls',
+  'behind the back cable curl',
+  'behind-the-back cable curl',
+])
+registerExerciseAliases('reverse-grip-preacher-curl', [
+  'pronated preacher curl',
+  'pronated-grip preacher curl',
+  'reverse grip preacher curl',
+  'reverse preacher curl',
+  'overhand preacher curl',
+])
+registerExerciseAliases('hip-adductor-machine', [
+  'hip adductor',
+  'adductor machine',
+  'inner thigh machine',
+  'thigh adductor',
+])
 registerExerciseAliases('weighted-russian-twist', [
   'weighted russian twist',
   'weighted russian twists',
@@ -4099,10 +4266,10 @@ registerExerciseAliases('wall-sit', ['wall sit', 'wall sits'])
 
 /** Body-region terms only — not movement keywords like "push" or "curl". */
 const BODY_REGION_ALIASES: Record<string, MuscleGroup[]> = {
-  legs: ['quads', 'hamstrings', 'glutes', 'calves'],
-  leg: ['quads', 'hamstrings', 'glutes', 'calves'],
-  'lower body': ['quads', 'hamstrings', 'glutes', 'calves'],
-  lower: ['quads', 'hamstrings', 'glutes', 'calves'],
+  legs: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors'],
+  leg: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors'],
+  'lower body': ['quads', 'hamstrings', 'glutes', 'calves', 'adductors'],
+  lower: ['quads', 'hamstrings', 'glutes', 'calves', 'adductors'],
   arms: ['biceps', 'triceps', 'forearms'],
   arm: ['biceps', 'triceps', 'forearms'],
   'upper body': ['chest', 'back', 'shoulders', 'biceps', 'triceps'],

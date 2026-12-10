@@ -22,7 +22,7 @@ export const LIBRARY_EQUIPMENT_TYPES: string[] = Array.from(
   new Set(EXERCISE_LIBRARY.map((ex) => ex.equipment).filter((e): e is string => Boolean(e))),
 ).sort((a, b) => a.localeCompare(b))
 
-const LEG_MUSCLES: MuscleGroup[] = ['quads', 'hamstrings', 'glutes', 'calves']
+const LEG_MUSCLES: MuscleGroup[] = ['quads', 'hamstrings', 'glutes', 'calves', 'adductors']
 
 const FINISHER_TAGS = ['mobility', 'warm-up', 'recovery', 'stretch', 'cooldown', 'foam roll'] as const
 
