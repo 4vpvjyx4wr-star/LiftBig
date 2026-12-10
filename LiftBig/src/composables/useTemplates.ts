@@ -18,6 +18,7 @@ import {
 import { reorderSeededFolderPlans } from '@/utils/folderPlanSort'
 import { JOEY_C4_FOLDER, JOEY_C4_PLANS } from '@/utils/joeyC4'
 import { JOEY_C5_FOLDER, JOEY_C5_PLANS } from '@/utils/joeyC5'
+import { JTC27_1_FOLDER, JTC27_1_PLANS } from '@/utils/jtc27_1'
 import { CODYS_SPLIT_FOLDER, CODYS_SPLIT_PLANS } from '@/utils/codysSplit'
 import { JOEY_FALL_BULK_FOLDER, JOEY_FALL_BULK_PLANS } from '@/utils/joeyFallBulk'
 import { JOEY_FALL_BULK_V2_FOLDER, JOEY_FALL_BULK_V2_PLANS } from '@/utils/joeyFallBulkV2'
@@ -182,6 +183,19 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
       )
     : [...folders, ...cloneFolders([JOEY_C5_FOLDER])]
 
+  const hasJtc27Folder = folders.some((folder) => folder.id === JTC27_1_FOLDER.id)
+  folders = hasJtc27Folder
+    ? folders.map((folder) =>
+        folder.id === JTC27_1_FOLDER.id
+          ? {
+              ...folder,
+              name: JTC27_1_FOLDER.name,
+              purpose: JTC27_1_FOLDER.purpose,
+            }
+          : folder,
+      )
+    : [...folders, ...cloneFolders([JTC27_1_FOLDER])]
+
   const hasCodysSplitFolder = folders.some((folder) => folder.id === CODYS_SPLIT_FOLDER.id)
   folders = hasCodysSplitFolder
     ? folders.map((folder) =>
@@ -195,14 +209,16 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
       )
     : [...folders, ...cloneFolders([CODYS_SPLIT_FOLDER])]
 
-  // Newest Joey program first, then Fall Bulk v3, then the original Fall Bulk.
+  // Newest Joey program first, then C5/C4, then Fall Bulk v3 / original Fall Bulk.
   folders = [
+    ...folders.filter((folder) => folder.id === JTC27_1_FOLDER.id),
     ...folders.filter((folder) => folder.id === JOEY_C5_FOLDER.id),
     ...folders.filter((folder) => folder.id === JOEY_C4_FOLDER.id),
     ...folders.filter((folder) => folder.id === JOEY_FALL_BULK_V2_FOLDER.id),
     ...folders.filter((folder) => folder.id === JOEY_FALL_BULK_FOLDER.id),
     ...folders.filter(
       (folder) =>
+        folder.id !== JTC27_1_FOLDER.id &&
         folder.id !== JOEY_C5_FOLDER.id &&
         folder.id !== JOEY_C4_FOLDER.id &&
         folder.id !== JOEY_FALL_BULK_V2_FOLDER.id &&
@@ -231,6 +247,7 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
   const missingFallBulkV2Plans = JOEY_FALL_BULK_V2_PLANS.filter((template) => !existingIds.has(template.id))
   const missingJoeyC4Plans = JOEY_C4_PLANS.filter((template) => !existingIds.has(template.id))
   const missingJoeyC5Plans = JOEY_C5_PLANS.filter((template) => !existingIds.has(template.id))
+  const missingJtc27Plans = JTC27_1_PLANS.filter((template) => !existingIds.has(template.id))
   const missingCodysSplitPlans = CODYS_SPLIT_PLANS.filter((template) => !existingIds.has(template.id))
   const missingDefaultPlans = DEFAULT_PLANS.filter((template) => !existingIds.has(template.id))
   const missingGuidedPlans = ALL_GUIDED_PLANS.filter((template) => !existingIds.has(template.id))
@@ -244,6 +261,7 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
     ...missingFallBulkV2Plans,
     ...missingJoeyC4Plans,
     ...missingJoeyC5Plans,
+    ...missingJtc27Plans,
     ...missingCodysSplitPlans,
     ...missingDefaultPlans,
     ...missingGuidedPlans,
@@ -256,6 +274,7 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
     ...JOEY_SUMMER_PLAN2_PLANS.map((plan) => [plan.id, plan] as const),
     ...JOEY_FALL_BULK_PLANS.map((plan) => [plan.id, plan] as const),
     ...JOEY_FALL_BULK_V2_PLANS.map((plan) => [plan.id, plan] as const),
+    ...JTC27_1_PLANS.map((plan) => [plan.id, plan] as const),
     ...CODYS_SPLIT_PLANS.map((plan) => [plan.id, plan] as const),
     ...ALL_GUIDED_PLANS.map((plan) => [plan.id, plan] as const),
   ])
@@ -264,6 +283,7 @@ function ensureProgramSeeds(state: TemplatesState): TemplatesState {
     return seed ? (clonePlans([seed])[0] ?? template) : template
   })
 
+  templates = reorderSeededFolderPlans(templates, JTC27_1_FOLDER.id, JTC27_1_PLANS)
   templates = reorderSeededFolderPlans(templates, JOEY_C5_FOLDER.id, JOEY_C5_PLANS)
   templates = reorderSeededFolderPlans(templates, JOEY_SUMMER_PLAN2_FOLDER.id, JOEY_SUMMER_PLAN2_PLANS)
   templates = reorderSeededFolderPlans(templates, JOEY_FALL_BULK_FOLDER.id, JOEY_FALL_BULK_PLANS)

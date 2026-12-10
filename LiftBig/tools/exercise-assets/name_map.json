@@ -1582,6 +1582,16 @@
     ],
     "secondaryMuscles": []
   },
+  "Hip Adductor Machine": {
+    "id": "hip-adductor-machine",
+    "edbQueries": [
+      "hip adductor machine"
+    ],
+    "primaryMuscles": [
+      "Adductors"
+    ],
+    "secondaryMuscles": []
+  },
   "Captain's Chair Knee Raise": {
     "id": "captains-chair-knee-raise",
     "edbQueries": [
@@ -2039,5 +2049,62 @@
     "secondaryMuscles": [
       "Glutes"
     ]
+  },
+  "Incline Barbell Bench Press": {
+    "id": "incline-bench-press",
+    "edbQueries": [
+      "incline barbell bench press",
+      "incline bench press"
+    ],
+    "primaryMuscles": [
+      "Chest"
+    ],
+    "secondaryMuscles": [
+      "Shoulders",
+      "Triceps"
+    ]
+  },
+  "JM Press": {
+    "id": "jm-press",
+    "edbQueries": [
+      "jm press"
+    ],
+    "primaryMuscles": [
+      "Triceps"
+    ],
+    "secondaryMuscles": []
+  },
+  "Bayesian Cable Curl": {
+    "id": "bayesian-cable-curl",
+    "edbQueries": [
+      "bayesian cable curl"
+    ],
+    "primaryMuscles": [
+      "Biceps"
+    ],
+    "secondaryMuscles": []
+  },
+  "Pronated / Reverse-Grip Preacher Curl": {
+    "id": "reverse-grip-preacher-curl",
+    "edbQueries": [
+      "pronated / reverse-grip preacher curl",
+      "reverse grip preacher curl"
+    ],
+    "primaryMuscles": [
+      "Biceps"
+    ],
+    "secondaryMuscles": [
+      "Forearms"
+    ]
+  },
+  "Seated Calf Raise": {
+    "id": "seated-calf-raise",
+    "edbQueries": [
+      "seated calf raise"
+    ],
+    "primaryMuscles": [
+      "Calves"
+    ],
+    "secondaryMuscles": []
   }
 }

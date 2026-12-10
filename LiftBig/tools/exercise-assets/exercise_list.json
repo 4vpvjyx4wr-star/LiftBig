@@ -123,6 +123,7 @@
   "Machine Triceps Extension",
   "Dumbbell Shrug",
   "Hip Abductor Machine",
+  "Hip Adductor Machine",
   "Captain's Chair Knee Raise",
   "Captain's Chair Leg Raise",
   "Sit-Up",
@@ -159,5 +160,10 @@
   "Single-Leg Calf Raise",
   "Balance Disc",
   "Copenhagen Plank",
-  "Wall Sit"
+  "Wall Sit",
+  "Incline Barbell Bench Press",
+  "JM Press",
+  "Bayesian Cable Curl",
+  "Pronated / Reverse-Grip Preacher Curl",
+  "Seated Calf Raise"
 ]

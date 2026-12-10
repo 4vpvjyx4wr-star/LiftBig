@@ -1699,6 +1699,18 @@
     "licenseNote": "Non-commercial; attribute AscendAPI / ExerciseDB OSS"
   },
   {
+    "id": "hip-adductor-machine",
+    "name": "Hip Adductor Machine",
+    "thumbnail": "/assets/exercises/hip-adductor-machine.png",
+    "animation": "/assets/exercises/gifs/hip-adductor-machine.gif",
+    "primaryMuscles": [
+      "Adductors"
+    ],
+    "secondaryMuscles": [],
+    "source": "silhouette",
+    "licenseNote": "Generated LiftBig silhouette (no third-party media)"
+  },
+  {
     "id": "captains-chair-knee-raise",
     "name": "Captain's Chair Knee Raise",
     "thumbnail": "/assets/exercises/captains-chair-knee-raise.png",
@@ -1902,6 +1914,71 @@
     "name": "Standing Calf Raise",
     "thumbnail": "/assets/exercises/standing-calf-raise.png",
     "animation": "/assets/exercises/gifs/standing-calf-raise.gif",
+    "primaryMuscles": [
+      "Calves"
+    ],
+    "secondaryMuscles": [],
+    "source": "exercisedb-oss",
+    "licenseNote": "Non-commercial; attribute AscendAPI / ExerciseDB OSS"
+  },
+  {
+    "id": "incline-bench-press",
+    "name": "Incline Barbell Bench Press",
+    "thumbnail": "/assets/exercises/incline-bench-press.png",
+    "animation": "/assets/exercises/gifs/incline-bench-press.gif",
+    "primaryMuscles": [
+      "Chest"
+    ],
+    "secondaryMuscles": [
+      "Shoulders",
+      "Triceps"
+    ],
+    "source": "exercisedb-oss",
+    "licenseNote": "Non-commercial; attribute AscendAPI / ExerciseDB OSS"
+  },
+  {
+    "id": "jm-press",
+    "name": "JM Press",
+    "thumbnail": "/assets/exercises/jm-press.png",
+    "animation": "/assets/exercises/gifs/jm-press.gif",
+    "primaryMuscles": [
+      "Triceps"
+    ],
+    "secondaryMuscles": [],
+    "source": "exercisedb-oss",
+    "licenseNote": "Non-commercial; attribute AscendAPI / ExerciseDB OSS"
+  },
+  {
+    "id": "bayesian-cable-curl",
+    "name": "Bayesian Cable Curl",
+    "thumbnail": "/assets/exercises/bayesian-cable-curl.png",
+    "animation": "/assets/exercises/gifs/bayesian-cable-curl.gif",
+    "primaryMuscles": [
+      "Biceps"
+    ],
+    "secondaryMuscles": [],
+    "source": "silhouette",
+    "licenseNote": "Generated LiftBig silhouette (no third-party media)"
+  },
+  {
+    "id": "reverse-grip-preacher-curl",
+    "name": "Pronated / Reverse-Grip Preacher Curl",
+    "thumbnail": "/assets/exercises/reverse-grip-preacher-curl.png",
+    "animation": "/assets/exercises/gifs/reverse-grip-preacher-curl.gif",
+    "primaryMuscles": [
+      "Biceps"
+    ],
+    "secondaryMuscles": [
+      "Forearms"
+    ],
+    "source": "silhouette",
+    "licenseNote": "Generated LiftBig silhouette (no third-party media)"
+  },
+  {
+    "id": "seated-calf-raise",
+    "name": "Seated Calf Raise",
+    "thumbnail": "/assets/exercises/seated-calf-raise.png",
+    "animation": "/assets/exercises/gifs/seated-calf-raise.gif",
     "primaryMuscles": [
       "Calves"
     ],

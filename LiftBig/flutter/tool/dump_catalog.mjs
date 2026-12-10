@@ -66,6 +66,7 @@ try {
   const cut = await server.ssrLoadModule('/src/utils/joeySummerCutSplitPlans.ts')
   const c4 = await server.ssrLoadModule('/src/utils/joeyC4.ts')
   const c5 = await server.ssrLoadModule('/src/utils/joeyC5.ts')
+  const jtc271 = await server.ssrLoadModule('/src/utils/jtc27_1.ts')
   const codysSplit = await server.ssrLoadModule('/src/utils/codysSplit.ts')
 
   const lifts = library.EXERCISE_LIBRARY.map((ex) => ({
@@ -92,6 +93,7 @@ try {
     ...cut.JOEY_CUT_SPLIT_PLANS,
     ...c4.JOEY_C4_PLANS,
     ...c5.JOEY_C5_PLANS,
+    ...jtc271.JTC27_1_PLANS,
     ...codysSplit.CODYS_SPLIT_PLANS,
   ].map((workout) => ({
     id: workout.id,
@@ -125,6 +127,7 @@ try {
     cut.JOEY_CUT_SPLIT_FOLDER,
     c4.JOEY_C4_FOLDER,
     c5.JOEY_C5_FOLDER,
+    jtc271.JTC27_1_FOLDER,
     codysSplit.CODYS_SPLIT_FOLDER,
   ].map((folder) => ({
     id: folder.id,
