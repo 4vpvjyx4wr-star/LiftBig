@@ -23,6 +23,7 @@ import '../utils/barbell_compound.dart';
 import '../utils/distance_units.dart';
 import '../utils/weight_units.dart';
 import 'basic_calculator_page.dart';
+import 'help_page.dart';
 import 'import_sheet.dart';
 import 'keyboard_dismiss.dart';
 import 'lift_name_convergence_section.dart';
@@ -40,11 +41,13 @@ class SettingsPage extends StatefulWidget {
     required this.sync,
     required this.dailyReminder,
     required this.themes,
+    required this.onShowWelcome,
   });
 
   final SyncController sync;
   final DailyLiftReminderScheduler dailyReminder;
   final LiftBigThemeController themes;
+  final VoidCallback onShowWelcome;
 
   @override
   State<SettingsPage> createState() => _SettingsPageState();
@@ -1113,6 +1116,35 @@ class _SettingsPageState extends State<SettingsPage> {
                 primary: false,
                 padding: const EdgeInsets.all(20),
                 children: [
+                  _settingsCard('Help', [
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const ForegroundIcon(Icons.waving_hand_outlined),
+                      title: const Text('Welcome'),
+                      subtitle: Text(
+                        'Shows the start screen again. Your journal stays.',
+                        style: TextStyle(color: context.liftBig.muted),
+                      ),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(context).pop();
+                        widget.onShowWelcome();
+                      },
+                    ),
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      leading: const ForegroundIcon(Icons.help_outline),
+                      title: const Text('How LiftBig works / FAQ'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const HelpPage(),
+                          ),
+                        );
+                      },
+                    ),
+                  ]),
                   _settingsCard('Tools', _toolSection(sync)),
                   _settingsCard('LiftBig Pro', _proActivation()),
                   ListenableBuilder(

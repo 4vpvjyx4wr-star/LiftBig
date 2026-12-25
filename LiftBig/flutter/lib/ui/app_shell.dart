@@ -95,6 +95,10 @@ class _AppShellState extends State<AppShell> {
     });
   }
 
+  void _showWelcomeAgain() {
+    setState(() => _showWelcome = true);
+  }
+
   @override
   void dispose() {
     widget.sync.removeListener(_onAccountSync);
@@ -164,6 +168,7 @@ class _AppShellState extends State<AppShell> {
           sync: widget.sync,
           dailyReminder: widget.dailyReminder,
           themes: widget.themes,
+          onShowWelcome: _showWelcomeAgain,
         ),
       ),
     );

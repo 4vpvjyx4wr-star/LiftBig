@@ -26,6 +26,14 @@ void main() {
     );
 
     expect(find.text('Start with a plan'), findsOneWidget);
+    expect(find.text('Quiz match'), findsOneWidget);
+    expect(find.textContaining('matches one of its plans'), findsOneWidget);
+    expect(find.text('Shuffle from equipment'), findsOneWidget);
+    expect(find.textContaining('equipment you have'), findsOneWidget);
+    expect(find.text('Paste an existing plan'), findsOneWidget);
+    expect(find.textContaining('Paste a plan you already use'), findsOneWidget);
+    expect(find.text('AI prompt'), findsOneWidget);
+    expect(find.textContaining('tap the i button'), findsOneWidget);
     expect(find.text('Take the quiz'), findsOneWidget);
     expect(find.text('Shuffle a workout'), findsOneWidget);
     expect(find.text('Paste a plan'), findsOneWidget);
@@ -49,12 +57,7 @@ void main() {
             sortOrder: 0,
             name: 'Bench Press',
             sets: [
-              JournalSet(
-                id: 'work',
-                sortOrder: 0,
-                reps: '5',
-                weight: '135',
-              ),
+              JournalSet(id: 'work', sortOrder: 0, reps: '5', weight: '135'),
             ],
           ),
         ],
