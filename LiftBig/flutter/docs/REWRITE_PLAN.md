@@ -123,6 +123,7 @@ Done:
 - Empty sets are pre-filled from prior working sets for that lift when `auto_fill_sets` is on (the default). Warmup sets are ignored by the prediction. With no history, auto-fill suggests a working weight from the **Strength Level** Intermediate standard (https://strengthlevel.com/strength-standards) at about the 50th percentile for that lift relative to body weight, converted to the rep goal. If body weight is unset in Settings, suggestions use a labeled **180 lb default** and do not write `body_weight_lbs` until the user saves body weight there. Cardio and circuits are not pre-filled with a weight and rep goal.
 - Legacy JSON backup import for fewer than five early users. Dates in the file replace those days. Other local days stay. The parser still reads `planName`, `planFolderName`, and `planNotes` and writes `workoutName`, `planName`, and `workoutNotes`. `liftbig_templates` stays the backup key. Do not add import screens, file-drop flows, or store copy. Templates and settings are stored as JSON strings in `local_settings`, not as their own tables yet.
 - Settings screen with a sync switch that defaults to off. Sync does nothing until `kFirebaseEnabled` is true and Firebase config files exist. Do not invent API keys.
+- Launch calls `runApp` immediately with a branded loading screen, then finishes bootstrap behind it. Firebase, StoreKit, notifications, and the first SQLite read have timeouts so a hung plugin cannot leave the navy launch canvas up. StoreKit and the Pro-aware theme refresh run after first paint. A failed start shows Retry and the last-start error from local `FlutterError` / `PlatformDispatcher` logging. If the database will not open, Retry is the recovery on this path. Do not invent Firebase keys.
 
 Not built yet: library favorites and swap, editing the lifts inside a Plan, scheduling a whole Plan across the calendar, Community Plans, plates, one-rep max, themes, daily reminders, Health, and Watch. Rest-finished lock-screen notifications are in the Flutter app. Watch rest alerts remain later and Pro-gated, matching Capacitor.
 
@@ -147,6 +148,7 @@ Logging and import placement for this pass:
 - [x] `auto_fill_sets` defaults on and survives a new repository on the same database.
 - [x] `start_timer_on_done` defaults off and survives a new repository on the same database.
 - [x] `flutter analyze` and `flutter test` pass.
+- [x] Launch paints before Firebase, SQLite, notifications, and StoreKit finish. Timeouts, Retry, and the last-start error are covered by tests. Snapshot restore stays a later recovery path.
 
 ## Target architecture
 
@@ -160,8 +162,9 @@ lib/
   plans/       Pick a Plan scoring and workout shuffle
   progress/    Lift series and achievements
   sync/        DayRemote, merge, Firebase bootstrap
+  startup/     Launch timeouts, last-start error log, journal open
   rest/        App-wide rest timer and lock-screen notification
-  ui/          Screens, including the tab shell
+  ui/          Screens, including the tab shell and startup gate
   date_key.dart
   ids.dart
   theme.dart

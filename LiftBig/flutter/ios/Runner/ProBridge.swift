@@ -79,13 +79,24 @@ final class ProBridge: NSObject {
     }
 
     private func isActive() async -> Bool {
-        for await result in Transaction.currentEntitlements {
-            guard let transaction = try? checkVerified(result) else { continue }
-            if productIds.contains(transaction.productID), transaction.revocationDate == nil {
-                return true
+        await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await result in Transaction.currentEntitlements {
+                    guard let transaction = try? self.checkVerified(result) else { continue }
+                    if self.productIds.contains(transaction.productID), transaction.revocationDate == nil {
+                        return true
+                    }
+                }
+                return false
             }
+            group.addTask {
+                try? await Task.sleep(nanoseconds: 7_000_000_000)
+                return false
+            }
+            let active = await group.next() ?? false
+            group.cancelAll()
+            return active
         }
-        return false
     }
 
     private func checkVerified<T>(_ result: VerificationResult<T>) throws -> T {
