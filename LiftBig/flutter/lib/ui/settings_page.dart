@@ -986,6 +986,11 @@ class _SettingsPageState extends State<SettingsPage> {
         style: TextStyle(color: context.liftBig.muted),
       ),
       const SizedBox(height: 8),
+      Text(
+        'No service is fine. Logging stays on this phone, and sync catches up later.',
+        style: TextStyle(color: context.liftBig.muted),
+      ),
+      const SizedBox(height: 8),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text('Sync This Journal'),

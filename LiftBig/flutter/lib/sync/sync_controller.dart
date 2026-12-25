@@ -14,20 +14,26 @@ import 'apple_nonce.dart';
 import 'day_remote.dart';
 import 'firestore_day_remote.dart';
 import 'journal_sync.dart';
+import 'network_status.dart';
 
 /// Sign-in and the settings switch. Sync runs when the switch is on and a
-/// user is signed in: at launch, on resume, and shortly after a local write.
+/// user is signed in: at launch, on resume, shortly after a local write, and
+/// when the network comes back. Logging never waits on the network.
 class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   SyncController({
     required this.journal,
     required this.firebaseReady,
     this.remoteForUid,
     this.autoSyncDelay = defaultAutoSyncDelay,
+    this.networkChanges,
+    this.checkOnline,
   });
 
   final JournalRepository journal;
   final bool firebaseReady;
   final DayRemote Function(String uid)? remoteForUid;
+  final Stream<bool>? networkChanges;
+  final Future<bool> Function()? checkOnline;
 
   static const defaultAutoSyncDelay = Duration(seconds: 2);
   final Duration autoSyncDelay;
@@ -50,9 +56,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
   String? status;
   AccountReauthMethod reauthMethod = AccountReauthMethod.unsupported;
   StreamSubscription<User?>? _authSub;
+  StreamSubscription<bool>? _networkSub;
   Timer? _autoSyncTimer;
   var _listening = false;
   var _rerunWhenIdle = false;
+  bool? _wasOnline;
   String? _testUid;
   var _googleInitialized = false;
   Future<void>? _googleInit;
@@ -73,6 +81,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     if (!_listening) {
       journal.addLocalWriteListener(_scheduleAutoSync);
       WidgetsBinding.instance.addObserver(this);
+      _networkSub = (networkChanges ?? watchDeviceNetwork()).listen(
+        _onNetworkChanged,
+      );
       _listening = true;
     }
     if (!firebaseReady) {
@@ -139,6 +150,30 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
     _autoSyncTimer = Timer(autoSyncDelay, () {
       unawaited(syncNow(automatic: true));
     });
+  }
+
+  void _onNetworkChanged(bool online) {
+    final previous = _wasOnline;
+    _wasOnline = online;
+    if (!firebaseReady || !syncEnabled || !signedIn) return;
+    if (!online) {
+      status = kOfflineSyncStatus;
+      notifyListeners();
+      return;
+    }
+    if (previous == false) {
+      unawaited(syncNow(automatic: true));
+    }
+  }
+
+  Future<bool> _currentlyOnline() async {
+    try {
+      if (checkOnline != null) return await checkOnline!();
+      if (_wasOnline != null) return _wasOnline!;
+      return await deviceNetworkOnline();
+    } catch (_) {
+      return true;
+    }
   }
 
   Future<void> setEnabled(bool value) async {
@@ -317,6 +352,11 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       }
       return;
     }
+    if (!await _currentlyOnline()) {
+      status = kOfflineSyncStatus;
+      notifyListeners();
+      return;
+    }
     if (busy) {
       _rerunWhenIdle = true;
       return;
@@ -342,7 +382,9 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
         if (result.settingsChanged) settingsRevision += 1;
       } while (_rerunWhenIdle && passes < 3);
     } catch (error) {
-      status = 'Sync failed: $error';
+      status = looksLikeOfflineError(error)
+          ? kOfflineSyncStatus
+          : kFailedSyncStatus;
     } finally {
       busy = false;
       notifyListeners();
@@ -496,6 +538,7 @@ class SyncController extends ChangeNotifier with WidgetsBindingObserver {
       WidgetsBinding.instance.removeObserver(this);
       _listening = false;
     }
+    unawaited(_networkSub?.cancel());
     unawaited(_authSub?.cancel());
     super.dispose();
   }

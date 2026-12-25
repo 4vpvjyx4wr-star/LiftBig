@@ -28,9 +28,13 @@ class FirestoreDayRemote implements DayRemote {
   CollectionReference<Map<String, dynamic>> get _customLifts =>
       _firestore.collection('users').doc(uid).collection('customLifts');
 
+  /// Sync must see the server copy. A cache hit while offline would look like
+  /// a finished sync and would not retry when the network returns.
+  static const _fromServer = GetOptions(source: Source.server);
+
   @override
   Future<Map<String, JournalDay>> fetchDays() async {
-    final snapshot = await _days.get();
+    final snapshot = await _days.get(_fromServer);
     return daysFromStoredDocs([
       for (final doc in snapshot.docs)
         StoredDayDocument(doc.id, Map<String, Object?>.from(doc.data())),
@@ -39,7 +43,7 @@ class FirestoreDayRemote implements DayRemote {
 
   @override
   Future<Map<String, DayTombstone>> fetchTombstones() async {
-    final snapshot = await _days.get();
+    final snapshot = await _days.get(_fromServer);
     return tombstonesFromStoredDocs([
       for (final doc in snapshot.docs)
         StoredDayDocument(doc.id, Map<String, Object?>.from(doc.data())),
@@ -81,7 +85,9 @@ class FirestoreDayRemote implements DayRemote {
   }
 
   Future<Map<String, Map<String, Object?>>> _docsForDate(String dateKey) async {
-    final snapshot = await _days.where('dateKey', isEqualTo: dateKey).get();
+    final snapshot = await _days
+        .where('dateKey', isEqualTo: dateKey)
+        .get(_fromServer);
     return {
       for (final doc in snapshot.docs)
         doc.id: Map<String, Object?>.from(doc.data()),
@@ -105,7 +111,7 @@ class FirestoreDayRemote implements DayRemote {
 
   @override
   Future<Map<String, Map<String, Object?>>> fetchSettingsDocuments() async {
-    final snapshot = await _settings.get();
+    final snapshot = await _settings.get(_fromServer);
     return {
       for (final doc in snapshot.docs)
         doc.id: Map<String, Object?>.from(doc.data()),
@@ -127,7 +133,7 @@ class FirestoreDayRemote implements DayRemote {
   Future<void> replaceSettingsDocuments(
     Map<String, Map<String, Object?>> documents,
   ) async {
-    final existing = await _settings.get();
+    final existing = await _settings.get(_fromServer);
     final keep = documents.keys.toSet();
     await _commitWrites([
       for (final doc in existing.docs)
@@ -156,7 +162,7 @@ class FirestoreDayRemote implements DayRemote {
 
   @override
   Future<Map<String, Map<String, Object?>>> fetchCustomLifts() async {
-    final snapshot = await _customLifts.get();
+    final snapshot = await _customLifts.get(_fromServer);
     final out = <String, Map<String, Object?>>{};
     for (final doc in snapshot.docs) {
       final data = Map<String, Object?>.from(doc.data());
@@ -168,7 +174,7 @@ class FirestoreDayRemote implements DayRemote {
 
   @override
   Future<Map<String, String>> fetchCustomLiftTombstones() async {
-    final snapshot = await _customLifts.get();
+    final snapshot = await _customLifts.get(_fromServer);
     final out = <String, String>{};
     for (final doc in snapshot.docs) {
       final data = doc.data();
@@ -210,7 +216,7 @@ class FirestoreDayRemote implements DayRemote {
     CollectionReference<Map<String, dynamic>> collection,
   ) async {
     while (true) {
-      final snapshot = await collection.limit(450).get();
+      final snapshot = await collection.limit(450).get(_fromServer);
       if (snapshot.docs.isEmpty) break;
       final batch = _firestore.batch();
       for (final doc in snapshot.docs) {
