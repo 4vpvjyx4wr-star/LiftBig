@@ -457,5 +457,113 @@ Bench Press 3x5 @ 75% (tempo 3-1-1)
     expect(one, isNot(contains('Plan:')));
     final stored = const PromptOptions(units: PromptUnits.kg).toJson();
     expect(PromptOptions.fromJson(stored).units, PromptUnits.kg);
+    expect(many, contains('Start every workout with a line "Day: <name>"'));
+    expect(
+      many,
+      contains(
+        'Day lines are the only thing that starts a new workout, so never write a workout name any other way.',
+      ),
+    );
+    expect(
+      one,
+      contains('Write "Day: <name>" on the first line'),
+    );
+  });
+
+  test('workout titles are days, not lifts', () {
+    final parsed = parsePastedPlan(
+      '''
+Day: Heavy Chest and Back
+Bench Press 4x6 @ 185
+Barbell Row 4x8 @ 135
+
+Day: Leg Day
+Squat 5x5 @ 225
+''',
+      library,
+    )!;
+    expect(parsed.workouts, hasLength(2));
+    expect(parsed.workouts[0].name, 'Heavy Chest and Back');
+    expect(parsed.workouts[0].exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+    expect(
+      parsed.workouts[0].exercises.any(
+        (exercise) => exercise.name.contains('Heavy Chest'),
+      ),
+      isFalse,
+    );
+    expect(parsed.workouts[1].name, 'Leg Day');
+    expect(parsed.workouts[1].exercises.single.lift?.id, 'squat');
+  });
+
+  test('inline Superset: Bench + Row becomes two grouped lifts', () {
+    final parsed = parsePastedPlan(
+      'Day: Push\nSuperset: Bench + Row\nSquat 5x5 @ 225',
+      [
+        ...library,
+        _lift('bench', 'Bench'),
+        _lift('row', 'Row'),
+      ],
+    )!;
+    final lifts = parsed.workouts.single.exercises;
+    expect(parsed.workouts.single.name, 'Push');
+    expect(lifts.map((e) => e.name), ['Bench', 'Row', 'Squat']);
+    expect(lifts[0].supersetGroupId, isNotNull);
+    expect(lifts[0].supersetGroupId, lifts[1].supersetGroupId);
+    expect(lifts[2].supersetGroupId, isNull);
+    expect(lifts[0].supersetOrder, 1);
+    expect(lifts[1].supersetOrder, 2);
+  });
+
+  test('two lettered pairs in one day stay two supersets', () {
+    final parsed = parsePastedPlan(
+      '''
+Day: Upper
+A1. Bench Press 3x8
+A2. Barbell Row 3x8
+B1. Pull-Up 3x6
+B2. Curl 3x12
+''',
+      library,
+    )!;
+    final lifts = parsed.workouts.single.exercises;
+    expect(lifts, hasLength(4));
+    expect(lifts[0].supersetGroupId, lifts[1].supersetGroupId);
+    expect(lifts[2].supersetGroupId, lifts[3].supersetGroupId);
+    expect(lifts[0].supersetGroupId, isNot(lifts[2].supersetGroupId));
+    expect([for (final lift in lifts) lift.supersetOrder], [1, 2, 1, 2]);
+    expect(lifts[0].supersetLabel, 'A');
+    expect(lifts[1].supersetLabel, 'A');
+    expect(lifts[2].supersetLabel, 'B');
+    expect(lifts[3].supersetLabel, 'B');
+  });
+
+  test('coaching lines under a day stay workout notes', () {
+    final parsed = parsePastedPlan(
+      '''
+Day: Push
+Keep rest short and push the last set hard
+Focus on a controlled eccentric
+Bench Press 3x8 @ 185
+Barbell Row 3x8 @ 135
+''',
+      library,
+    )!;
+    expect(parsed.workouts, hasLength(1));
+    expect(parsed.workouts.single.name, 'Push');
+    expect(parsed.workouts.single.exercises.map((e) => e.name), [
+      'Bench Press',
+      'Barbell Row',
+    ]);
+    expect(
+      parsed.workouts.single.notes,
+      contains('Keep rest short and push the last set hard'),
+    );
+    expect(
+      parsed.workouts.single.notes,
+      contains('Focus on a controlled eccentric'),
+    );
   });
 }

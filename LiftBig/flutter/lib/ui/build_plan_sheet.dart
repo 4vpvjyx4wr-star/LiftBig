@@ -2353,6 +2353,8 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
   var _allowPop = false;
   var _reading = false;
   var _draftReady = false;
+  final _headerKey = GlobalKey();
+  var _headerHeight = 0.0;
 
   @override
   void initState() {
@@ -2491,180 +2493,223 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final hasBound = constraints.hasBoundedHeight &&
+            const gap = 12.0;
+            const lineCountHeight = 36.0;
+            final field = TextField(
+              key: const ValueKey('paste-field'),
+              controller: _text,
+              autofocus: true,
+              expands: true,
+              minLines: null,
+              maxLines: null,
+              textAlignVertical: TextAlignVertical.top,
+              textCapitalization: TextCapitalization.sentences,
+              style: TextStyle(
+                color: colors.foreground,
+                fontWeight: FontWeight.w600,
+                height: 1.4,
+              ),
+              decoration: InputDecoration(
+                hintText: widget.hintText,
+                hintMaxLines: 6,
+                hintStyle: TextStyle(
+                  color: colors.muted.withValues(alpha: 0.45),
+                  fontStyle: FontStyle.italic,
+                  height: 1.4,
+                ),
+                alignLabelWithHint: true,
+                filled: true,
+                fillColor: hasText
+                    ? colors.cardInner
+                    : colors.cardInner.withValues(alpha: 0.5),
+                border: boxBorder,
+                enabledBorder: boxBorder,
+                focusedBorder: boxBorder.copyWith(
+                  borderSide: BorderSide(
+                    color: colors.primary,
+                    width: 2,
+                  ),
+                ),
+              ),
+              onTap: scheduleRevealFocusedField,
+            );
+            final lineCountRow = SizedBox(
+              key: const ValueKey('paste-line-count'),
+              height: lineCountHeight,
+              child: hasText
+                  ? Row(
+                      children: [
+                        Icon(
+                          Icons.check_circle_rounded,
+                          size: 16,
+                          color: colors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            lineCount == 1
+                                ? '1 line pasted'
+                                : '$lineCount lines pasted',
+                            style: TextStyle(
+                              color: colors.foreground,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _text.clear,
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: const Text('Clear'),
+                        ),
+                      ],
+                    )
+                  : null,
+            );
+            final readButton = FilledButton(
+              onPressed: hasText ? _read : null,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+              ),
+              child: Text(
+                widget.singleWorkout ? 'Read exercises' : 'Read plan',
+              ),
+            );
+            final header = Column(
+              key: _headerKey,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  key: const ValueKey('paste-title-row'),
+                  children: [
+                    Expanded(
+                      child: Text(
+                        widget.title,
+                        style: const TextStyle(
+                          fontSize: 22,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: 'AI prompt and format',
+                      onPressed: () => _showFormat(context),
+                      icon: const Icon(Icons.info_outline),
+                    ),
+                    IconButton(
+                      tooltip: 'Close',
+                      onPressed: _requestClose,
+                      icon: const Icon(Icons.close),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: gap),
+                Text(
+                  widget.detail,
+                  key: const ValueKey('paste-helper'),
+                  style: TextStyle(color: colors.muted, height: 1.35),
+                ),
+                if (!widget.singleWorkout) ...[
+                  const SizedBox(height: gap),
+                  SegmentedButton<PasteMode>(
+                    key: const ValueKey('paste-mode'),
+                    showSelectedIcon: false,
+                    style: SegmentedButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      textStyle: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    segments: const [
+                      ButtonSegment(
+                        value: PasteMode.auto,
+                        label: Text('Auto-detect'),
+                      ),
+                      ButtonSegment(
+                        value: PasteMode.singleWorkout,
+                        label: Text('One workout'),
+                      ),
+                      ButtonSegment(
+                        value: PasteMode.multipleWorkouts,
+                        label: Text('Several'),
+                      ),
+                    ],
+                    selected: {_mode},
+                    onSelectionChanged: (value) {
+                      setState(() => _mode = value.first);
+                      _persistDraft();
+                    },
+                  ),
+                ],
+              ],
+            );
+            final bounded = constraints.hasBoundedHeight &&
                 constraints.maxHeight.isFinite;
-            final available = hasBound ? constraints.maxHeight : 520.0;
-            // Chrome above/below the field: title row, detail, optional
-            // segmented control, line count, button. Shrink the field to
-            // fit — never force a floor that overflows the keyboard.
-            final reserved = widget.singleWorkout ? 168.0 : 220.0;
-            final fieldHeight =
-                (available - reserved).clamp(72.0, 480.0).toDouble();
+            // Keep title, helper, mode, field, line count, and Read on one
+            // even 12px rhythm. The field takes leftover height so the
+            // keyboard can shrink the sheet without changing those gaps.
+            if (!bounded) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  header,
+                  const SizedBox(height: gap),
+                  SizedBox(height: 180, child: field),
+                  const SizedBox(height: gap),
+                  lineCountRow,
+                  const SizedBox(height: gap),
+                  readButton,
+                ],
+              );
+            }
+
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!mounted) return;
+              final box =
+                  _headerKey.currentContext?.findRenderObject() as RenderBox?;
+              if (box == null || !box.hasSize) return;
+              if ((box.size.height - _headerHeight).abs() < 0.5) return;
+              setState(() => _headerHeight = box.size.height);
+            });
+
+            const minField = 72.0;
+            final footer = gap + lineCountHeight + gap + 48;
+            final leftover = _headerHeight <= 0
+                ? 0.0
+                : constraints.maxHeight - _headerHeight - gap - footer;
+            // A short keyboard-open sheet cannot fit the header and a usable
+            // field. Keep the same gaps and scroll instead of overflowing.
+            if (_headerHeight <= 0 || leftover < minField) {
+              return SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    header,
+                    const SizedBox(height: gap),
+                    SizedBox(height: 96, child: field),
+                    const SizedBox(height: gap),
+                    lineCountRow,
+                    const SizedBox(height: gap),
+                    readButton,
+                  ],
+                ),
+              );
+            }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  child: SingleChildScrollView(
-                    padding: EdgeInsets.zero,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Row(
-                          children: [
-                            Expanded(
-                              child: Text(
-                                widget.title,
-                                style: const TextStyle(
-                                  fontSize: 22,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                            IconButton(
-                              tooltip: 'AI prompt and format',
-                              onPressed: () => _showFormat(context),
-                              icon: const Icon(Icons.info_outline),
-                            ),
-                            IconButton(
-                              tooltip: 'Close',
-                              onPressed: _requestClose,
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.detail,
-                          style: TextStyle(color: colors.muted, height: 1.35),
-                        ),
-                        if (!widget.singleWorkout) ...[
-                          const SizedBox(height: 10),
-                          SegmentedButton<PasteMode>(
-                            showSelectedIcon: false,
-                            style: SegmentedButton.styleFrom(
-                              visualDensity: VisualDensity.compact,
-                              textStyle: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                            segments: const [
-                              ButtonSegment(
-                                value: PasteMode.auto,
-                                label: Text('Auto-detect'),
-                              ),
-                              ButtonSegment(
-                                value: PasteMode.singleWorkout,
-                                label: Text('One workout'),
-                              ),
-                              ButtonSegment(
-                                value: PasteMode.multipleWorkouts,
-                                label: Text('Several'),
-                              ),
-                            ],
-                            selected: {_mode},
-                            onSelectionChanged: (value) {
-                              setState(() => _mode = value.first);
-                              _persistDraft();
-                            },
-                          ),
-                        ],
-                        const SizedBox(height: 12),
-                        SizedBox(
-                          height: fieldHeight,
-                          child: TextField(
-                            controller: _text,
-                            autofocus: true,
-                            expands: true,
-                            minLines: null,
-                            maxLines: null,
-                            textAlignVertical: TextAlignVertical.top,
-                            textCapitalization: TextCapitalization.sentences,
-                            style: TextStyle(
-                              color: colors.foreground,
-                              fontWeight: FontWeight.w600,
-                              height: 1.4,
-                            ),
-                            decoration: InputDecoration(
-                              hintText: widget.hintText,
-                              hintMaxLines: 6,
-                              hintStyle: TextStyle(
-                                color: colors.muted.withValues(alpha: 0.45),
-                                fontStyle: FontStyle.italic,
-                                height: 1.4,
-                              ),
-                              alignLabelWithHint: true,
-                              filled: true,
-                              fillColor: hasText
-                                  ? colors.cardInner
-                                  : colors.cardInner.withValues(alpha: 0.5),
-                              border: boxBorder,
-                              enabledBorder: boxBorder,
-                              focusedBorder: boxBorder.copyWith(
-                                borderSide: BorderSide(
-                                  color: colors.primary,
-                                  width: 2,
-                                ),
-                              ),
-                            ),
-                            onTap: scheduleRevealFocusedField,
-                          ),
-                        ),
-                        AnimatedSwitcher(
-                          duration: LiftBigMotion.quick,
-                          child: hasText
-                              ? Padding(
-                                  key: const ValueKey('count'),
-                                  padding: const EdgeInsets.only(top: 6),
-                                  child: Row(
-                                    children: [
-                                      Icon(
-                                        Icons.check_circle_rounded,
-                                        size: 16,
-                                        color: colors.primary,
-                                      ),
-                                      const SizedBox(width: 6),
-                                      Expanded(
-                                        child: Text(
-                                          lineCount == 1
-                                              ? '1 line pasted'
-                                              : '$lineCount lines pasted',
-                                          style: TextStyle(
-                                            color: colors.foreground,
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                      TextButton(
-                                        onPressed: _text.clear,
-                                        style: TextButton.styleFrom(
-                                          visualDensity: VisualDensity.compact,
-                                        ),
-                                        child: const Text('Clear'),
-                                      ),
-                                    ],
-                                  ),
-                                )
-                              : const SizedBox(
-                                  key: ValueKey('none'),
-                                  height: 6,
-                                ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                FilledButton(
-                  onPressed: hasText ? _read : null,
-                  style: FilledButton.styleFrom(
-                    minimumSize: const Size.fromHeight(48),
-                  ),
-                  child: Text(
-                    widget.singleWorkout ? 'Read exercises' : 'Read plan',
-                  ),
-                ),
+                header,
+                const SizedBox(height: gap),
+                Expanded(child: field),
+                const SizedBox(height: gap),
+                lineCountRow,
+                const SizedBox(height: gap),
+                readButton,
               ],
             );
           },
@@ -2775,6 +2820,7 @@ class _PromptBuilderSheetState extends State<_PromptBuilderSheet> {
             ),
             Flexible(
               child: SingleChildScrollView(
+                key: const ValueKey('paste-prompt-scroll'),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -2874,12 +2920,17 @@ class _PromptBuilderSheetState extends State<_PromptBuilderSheet> {
                       data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                       child: ExpansionTile(
                         tilePadding: EdgeInsets.zero,
+                        childrenPadding: EdgeInsets.zero,
+                        expandedAlignment: Alignment.centerLeft,
+                        expandedCrossAxisAlignment: CrossAxisAlignment.stretch,
                         title: const Text(
                           'Preview prompt',
                           style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14),
                         ),
                         children: [
                           Container(
+                            key: const ValueKey('paste-prompt-preview'),
+                            width: double.infinity,
                             padding: const EdgeInsets.all(10),
                             decoration: BoxDecoration(
                               color: colors.cardInner,
