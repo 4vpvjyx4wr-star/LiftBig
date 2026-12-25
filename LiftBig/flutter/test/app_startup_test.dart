@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liftbig/backup/journal_snapshot_store.dart';
 import 'package:liftbig/data/app_database.dart';
 import 'package:liftbig/journal/journal_repository.dart';
 import 'package:liftbig/rest/rest_notifications.dart';
@@ -18,6 +19,8 @@ void main() {
       initializeFirebase: () => Completer<bool>().future,
       createJournal: () => JournalRepository(db),
       createNotifications: _HangingNotifications.new,
+      snapshotStore: MemoryJournalSnapshotStore(),
+      snapshotDebounce: Duration.zero,
       firebaseTimeout: const Duration(milliseconds: 30),
       notificationsTimeout: const Duration(milliseconds: 30),
       sqliteTimeout: const Duration(seconds: 2),
@@ -38,6 +41,7 @@ void main() {
       createJournal: () => _HangingJournal(db),
       createNotifications: NoOpRestNotificationScheduler.new,
       errorLog: log,
+      snapshotStore: MemoryJournalSnapshotStore(),
       sqliteTimeout: const Duration(milliseconds: 30),
     );
 
@@ -52,6 +56,7 @@ void main() {
       initializeFirebase: () async => false,
       createJournal: () => _BrokenJournal(db),
       createNotifications: NoOpRestNotificationScheduler.new,
+      snapshotStore: MemoryJournalSnapshotStore(),
       sqliteTimeout: const Duration(seconds: 2),
     );
 

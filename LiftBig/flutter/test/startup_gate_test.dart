@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:liftbig/backup/journal_snapshot_store.dart';
 import 'package:liftbig/data/app_database.dart';
 import 'package:liftbig/journal/journal_repository.dart';
 import 'package:liftbig/main.dart';
@@ -45,6 +46,7 @@ void main() {
           createJournal: () => _BrokenJournal(db),
           createNotifications: NoOpRestNotificationScheduler.new,
           errorLog: log,
+          snapshotStore: MemoryJournalSnapshotStore(),
         ),
         errorLog: log,
         builder: (_) => const Text('ready'),
@@ -78,6 +80,8 @@ void main() {
           },
           createNotifications: NoOpRestNotificationScheduler.new,
           errorLog: log,
+          snapshotStore: MemoryJournalSnapshotStore(),
+          snapshotDebounce: Duration.zero,
         ),
         errorLog: log,
         builder: (session) {
