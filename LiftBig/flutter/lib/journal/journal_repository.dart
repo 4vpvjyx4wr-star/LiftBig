@@ -15,6 +15,7 @@ import '../date_key.dart';
 import '../ids.dart';
 import '../model/journal_day.dart';
 import '../plans/plan_schedule.dart';
+import '../progress/custom_goals.dart';
 import '../reminder/daily_lift_reminder.dart';
 import '../rest/rest_timer_state.dart';
 import '../utils/barbell_compound.dart';
@@ -80,6 +81,7 @@ abstract final class SettingKeys {
   static const pastePromptOptions = 'paste_prompt_options';
   static const welcomeDismissed = 'welcome_dismissed';
   static const activePlanSchedule = 'active_plan_schedule';
+  static const customGoalsJson = 'custom_goals_json';
 }
 
 /// Preferences copied to `users/{uid}/settings/app`.
@@ -125,6 +127,7 @@ const Set<String> cloudSyncedPreferenceKeys = {
   SettingKeys.proTesterUnlock,
   SettingKeys.restTimerChrome,
   SettingKeys.activePlanSchedule,
+  SettingKeys.customGoalsJson,
 };
 
 /// Backup string for one settings key. Null means leave the key out.
@@ -1888,6 +1891,78 @@ class JournalRepository {
     };
     final sorted = unique.toList()..sort();
     return _putSynced(SettingKeys.favoritePlanIds, jsonEncode(sorted));
+  }
+
+  /// Lift-and-weight goals shown first on Progress Up Next.
+  Future<List<CustomGoal>> customGoals() async {
+    return customGoalsFromStored(await _get(SettingKeys.customGoalsJson));
+  }
+
+  Future<void> saveCustomGoals(List<CustomGoal> goals) {
+    return _putSynced(
+      SettingKeys.customGoalsJson,
+      encodeCustomGoals(goals),
+    );
+  }
+
+  Future<CustomGoal> addCustomGoal({
+    required String lift,
+    required double targetWeightLbs,
+    String? libraryId,
+    String? note,
+  }) async {
+    final name = lift.trim();
+    if (name.isEmpty || targetWeightLbs <= 0) {
+      throw ArgumentError('A custom goal needs a lift and a target weight.');
+    }
+    final trimmedNote = note?.trim() ?? '';
+    final trimmedId = libraryId?.trim() ?? '';
+    final goal = CustomGoal(
+      id: newId(),
+      lift: name,
+      libraryId: trimmedId.isEmpty ? null : trimmedId,
+      targetWeightLbs: targetWeightLbs,
+      note: trimmedNote.isEmpty ? null : trimmedNote,
+    );
+    final goals = [...await customGoals(), goal];
+    await saveCustomGoals(goals);
+    return goal;
+  }
+
+  Future<CustomGoal?> updateCustomGoal({
+    required String id,
+    required String lift,
+    required double targetWeightLbs,
+    String? libraryId,
+    String? note,
+  }) async {
+    final name = lift.trim();
+    if (name.isEmpty || targetWeightLbs <= 0) {
+      throw ArgumentError('A custom goal needs a lift and a target weight.');
+    }
+    final goals = await customGoals();
+    final index = goals.indexWhere((goal) => goal.id == id);
+    if (index < 0) return null;
+    final trimmedNote = note?.trim() ?? '';
+    final trimmedId = libraryId?.trim() ?? '';
+    final updated = CustomGoal(
+      id: id,
+      lift: name,
+      libraryId: trimmedId.isEmpty ? null : trimmedId,
+      targetWeightLbs: targetWeightLbs,
+      note: trimmedNote.isEmpty ? null : trimmedNote,
+    );
+    final next = [...goals]..[index] = updated;
+    await saveCustomGoals(next);
+    return updated;
+  }
+
+  Future<void> deleteCustomGoal(String id) async {
+    final goals = await customGoals();
+    await saveCustomGoals([
+      for (final goal in goals)
+        if (goal.id != id) goal,
+    ]);
   }
 
   /// Temporary tester unlock. Only the exact stored word `true` counts.

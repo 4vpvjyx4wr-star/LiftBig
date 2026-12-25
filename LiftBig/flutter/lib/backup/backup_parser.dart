@@ -74,6 +74,7 @@ const List<String> liftBigPreferenceBackupKeys = [
   'health_workout_writes',
   'pro_tester_unlock',
   'active_plan_schedule',
+  'custom_goals_json',
 ];
 
 const _jsonPreferenceKeys = {
@@ -81,6 +82,7 @@ const _jsonPreferenceKeys = {
   'favorite_plan_ids',
   'daily_lift_reminder_days',
   'active_plan_schedule',
+  'custom_goals_json',
 };
 
 const _numericPreferenceKeys = {

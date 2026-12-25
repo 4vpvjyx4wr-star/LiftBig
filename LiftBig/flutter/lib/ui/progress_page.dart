@@ -5,9 +5,13 @@ import 'package:flutter/material.dart';
 import '../catalog/liftbig_catalog.dart';
 import '../date_key.dart';
 import '../journal/journal_repository.dart';
+import '../model/journal_day.dart';
+import '../progress/custom_goals.dart';
 import '../progress/lift_progress.dart';
 import '../theme.dart';
+import '../utils/weight_units.dart';
 import 'chart_axis_labels.dart';
+import 'custom_goal_sheets.dart';
 import 'keyboard_dismiss.dart';
 import 'liftbig_sheet.dart';
 import 'motion.dart';
@@ -32,6 +36,9 @@ class _ProgressPageState extends State<ProgressPage> {
   List<LiftRecord> _records = const [];
   Set<String> _earned = const {};
   TrainingSnapshot? _snapshot;
+  List<JournalDay> _days = const [];
+  List<CustomGoalProgress> _customGoals = const [];
+  WeightUnit _unit = WeightUnit.lb;
   String? _selected;
   var _loaded = false;
   var _showLocked = false;
@@ -58,16 +65,101 @@ class _ProgressPageState extends State<ProgressPage> {
     } catch (_) {}
     if (!mounted) return;
     final series = strengthSeries(days, lifts: lifts);
+    final goals = await widget.journal.customGoals();
+    final unit = await widget.journal.storedWeightUnit();
+    if (!mounted) return;
     setState(() {
+      _days = days;
       _series = series;
       _records = liftRecords(series);
       _earned = unlockedAchievements(days);
       _snapshot = trainingSnapshot(days);
+      _customGoals = [
+        for (final goal in goals) customGoalProgress(days, goal),
+      ];
+      _unit = unit;
       _selected = series.any((item) => item.name == _selected)
           ? _selected
           : (series.isEmpty ? null : series.first.name);
       _loaded = true;
     });
+  }
+
+  Future<void> _addCustomGoal() async {
+    liftBigSelectionHaptic();
+    final draft = await showCustomGoalEditorSheet(
+      context,
+      journal: widget.journal,
+      series: _series,
+    );
+    if (draft == null || !mounted) return;
+    await widget.journal.addCustomGoal(
+      lift: draft.lift,
+      targetWeightLbs: draft.targetWeightLbs,
+      libraryId: draft.libraryId,
+      note: draft.note,
+    );
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _editCustomGoal(CustomGoal goal) async {
+    liftBigSelectionHaptic();
+    final draft = await showCustomGoalEditorSheet(
+      context,
+      journal: widget.journal,
+      series: _series,
+      existing: goal,
+    );
+    if (draft == null || !mounted) return;
+    await widget.journal.updateCustomGoal(
+      id: goal.id,
+      lift: draft.lift,
+      targetWeightLbs: draft.targetWeightLbs,
+      libraryId: draft.libraryId,
+      note: draft.note,
+    );
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _deleteCustomGoal(CustomGoal goal) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete this goal?'),
+        content: Text(
+          '${goal.lift} · ${formatWeightWithUnit(goal.targetWeightLbs, _unit)}',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await widget.journal.deleteCustomGoal(goal.id);
+    if (!mounted) return;
+    await _load();
+  }
+
+  Future<void> _openCustomGoal(CustomGoalProgress progress) async {
+    liftBigSelectionHaptic();
+    final projection = projectCustomGoal(goal: progress.goal, days: _days);
+    await showCustomGoalProjectionSheet(
+      context,
+      progress: progress,
+      projection: projection,
+      unit: _unit,
+      onEdit: () => _editCustomGoal(progress.goal),
+      onDelete: () => _deleteCustomGoal(progress.goal),
+    );
   }
 
   Future<void> _pickLift(BuildContext context) async {
@@ -135,8 +227,15 @@ class _ProgressPageState extends State<ProgressPage> {
               ),
             ),
           if (snapshot.trainedDays > 0) _RecordsSection(snapshot: snapshot, records: _records),
-          if (snapshot.nextGoals.isNotEmpty)
-            _GoalSection(goals: snapshot.nextGoals),
+          _GoalSection(
+            customGoals: _customGoals,
+            goals: snapshot.trainedDays > 0 ? snapshot.nextGoals : const [],
+            unit: _unit,
+            onAdd: _addCustomGoal,
+            onOpenCustom: _openCustomGoal,
+            onEditCustom: (progress) => _editCustomGoal(progress.goal),
+            onDeleteCustom: (progress) => _deleteCustomGoal(progress.goal),
+          ),
         ],
         LiftBigSectionCard(
           title: 'Lifts Over Time',
@@ -672,19 +771,65 @@ class _RecordChip extends StatelessWidget {
 }
 
 class _GoalSection extends StatelessWidget {
-  const _GoalSection({required this.goals});
+  const _GoalSection({
+    required this.customGoals,
+    required this.goals,
+    required this.unit,
+    required this.onAdd,
+    required this.onOpenCustom,
+    required this.onEditCustom,
+    required this.onDeleteCustom,
+  });
 
+  final List<CustomGoalProgress> customGoals;
   final List<GoalProgress> goals;
+  final WeightUnit unit;
+  final VoidCallback onAdd;
+  final ValueChanged<CustomGoalProgress> onOpenCustom;
+  final ValueChanged<CustomGoalProgress> onEditCustom;
+  final ValueChanged<CustomGoalProgress> onDeleteCustom;
 
   @override
   Widget build(BuildContext context) {
     final palette = context.liftBig;
+    final count = customGoals.length + goals.length;
     return LiftBigSectionCard(
       title: 'Up Next',
-      trailing: _CountPill(text: '${goals.length}'),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextButton(
+            onPressed: onAdd,
+            child: const Text('Add'),
+          ),
+          _CountPill(text: '$count'),
+        ],
+      ),
       children: [
-        for (var i = 0; i < goals.length; i++) ...[
+        if (customGoals.isEmpty && goals.isEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Text(
+              'Add a lift and weight to chase. Built-in achievements stay below once training starts.',
+              style: TextStyle(color: palette.muted, height: 1.3),
+            ),
+          ),
+        for (var i = 0; i < customGoals.length; i++) ...[
           if (i > 0) ...[
+            const SizedBox(height: 12),
+            Divider(height: 1, color: palette.border),
+            const SizedBox(height: 12),
+          ],
+          _CustomGoalRow(
+            progress: customGoals[i],
+            unit: unit,
+            onOpen: () => onOpenCustom(customGoals[i]),
+            onEdit: () => onEditCustom(customGoals[i]),
+            onDelete: () => onDeleteCustom(customGoals[i]),
+          ),
+        ],
+        for (var i = 0; i < goals.length; i++) ...[
+          if (customGoals.isNotEmpty || i > 0) ...[
             const SizedBox(height: 12),
             Divider(height: 1, color: palette.border),
             const SizedBox(height: 12),
@@ -692,6 +837,104 @@ class _GoalSection extends StatelessWidget {
           _GoalRow(goal: goals[i]),
         ],
         const SizedBox(height: 4),
+      ],
+    );
+  }
+}
+
+class _CustomGoalRow extends StatelessWidget {
+  const _CustomGoalRow({
+    required this.progress,
+    required this.unit,
+    required this.onOpen,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final CustomGoalProgress progress;
+  final WeightUnit unit;
+  final VoidCallback onOpen;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.liftBig;
+    final goal = progress.goal;
+    final note = (goal.note ?? '').trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: InkWell(
+                onTap: onOpen,
+                borderRadius: BorderRadius.circular(12),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: Row(
+                    children: [
+                      Icon(Icons.flag, color: palette.primary, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          '${goal.lift} · ${formatWeightWithUnit(goal.targetWeightLbs, unit)}',
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
+                        ),
+                      ),
+                      Text(
+                        '${(progress.ratio * 100).round()}%',
+                        style: TextStyle(
+                          color: palette.muted,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            IconButton(
+              tooltip: 'Edit goal',
+              visualDensity: VisualDensity.compact,
+              onPressed: onEdit,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+            ),
+            IconButton(
+              tooltip: 'Delete goal',
+              visualDensity: VisualDensity.compact,
+              onPressed: onDelete,
+              icon: const Icon(Icons.delete_outline, size: 18),
+            ),
+          ],
+        ),
+        InkWell(
+          onTap: onOpen,
+          borderRadius: BorderRadius.circular(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const SizedBox(height: 4),
+              Text(
+                note.isEmpty
+                    ? (progress.currentLbs <= 0
+                        ? 'No working sets logged for this lift yet.'
+                        : '${formatWeightWithUnit(progress.currentLbs, unit)} of ${formatWeightWithUnit(goal.targetWeightLbs, unit)}')
+                    : note,
+                style: TextStyle(color: palette.muted, height: 1.3),
+              ),
+              const SizedBox(height: 8),
+              _AnimatedBar(value: progress.ratio),
+              const SizedBox(height: 4),
+              Text(
+                '${formatWeightWithUnit(progress.currentLbs, unit)} of ${formatWeightWithUnit(goal.targetWeightLbs, unit)}',
+                style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
