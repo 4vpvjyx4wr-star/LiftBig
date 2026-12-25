@@ -6,6 +6,7 @@ import 'package:liftbig/journal/journal_repository.dart';
 import 'package:liftbig/rest/rest_timer_controller.dart';
 import 'package:liftbig/theme.dart';
 import 'package:liftbig/ui/day_page.dart';
+import 'package:liftbig/ui/rest_timer_banner.dart';
 import 'package:liftbig/ui/rest_timer_scope.dart';
 
 void main() {
@@ -171,5 +172,66 @@ void main() {
     expect(find.text('Add Exercise'), findsWidgets);
     expect(find.text('Bench Press'), findsWidgets);
     expect(pageName.focusNode?.hasFocus, isFalse);
+  });
+
+  testWidgets('anchored rest sits in one compact row with the date', (
+    tester,
+  ) async {
+    final journal = JournalRepository(AppDatabase(NativeDatabase.memory()));
+    final restTimer = RestTimerController(journal: journal);
+    addTearDown(() async {
+      restTimer.dispose();
+      await journal.db.close();
+    });
+
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      RestTimerScope(
+        controller: restTimer,
+        child: MaterialApp(
+          theme: buildLiftBigTheme(),
+          home: DayPage(
+            journal: journal,
+            dateKey: '2026-11-10',
+            underShellHeader: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    restTimer
+        .start(exerciseId: 'bench', exerciseName: 'Bench Press', fullSeconds: 90)
+        .then((_) => restTimer.setChrome(RestTimerChrome.anchored));
+    for (var i = 0; i < 40 && !restTimer.showsAnchored; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    await tester.pump();
+    expect(restTimer.showsAnchored, isTrue);
+    expect(find.byType(AnchoredRestTimer), findsOneWidget);
+    expect(find.byType(OverflowBox), findsNothing);
+
+    final appBar = tester.widget<AppBar>(find.byType(AppBar));
+    expect(appBar.toolbarHeight, 48);
+    expect(appBar.toolbarHeight, isNot(112));
+
+    final date = tester.getRect(find.text('November 10, 2026'));
+    final rest = tester.getRect(find.byType(AnchoredRestTimer));
+    expect(date.center.dy, closeTo(rest.center.dy, 4));
+    expect(rest.left, greaterThan(date.left));
+    expect((date.center.dy - rest.center.dy).abs(), lessThan(8));
+
+    final add = tester.getTopLeft(find.byTooltip('Add lift'));
+    expect(add.dy, greaterThan(date.bottom - 1));
+
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 }

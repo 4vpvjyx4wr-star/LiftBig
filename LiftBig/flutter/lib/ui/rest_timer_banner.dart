@@ -134,7 +134,7 @@ class RestTimerBanner extends StatelessWidget {
   }
 }
 
-/// Live rest parked above the Lift date. One control returns the floating card.
+/// Live rest parked in the Lift date row. One control returns the floating card.
 class AnchoredRestTimer extends StatelessWidget {
   const AnchoredRestTimer({
     super.key,

@@ -37,7 +37,6 @@ import 'machine_plates_hint.dart';
 import 'exercise_info_sheet.dart';
 import 'keyboard_dismiss.dart';
 import 'liftbig_sheet.dart';
-import 'motion.dart';
 import 'rest_timer_banner.dart';
 import 'rest_timer_tile.dart';
 import 'set_value_sheet.dart';
@@ -1885,13 +1884,8 @@ class _DayPageState extends State<DayPage> {
         ],
       ),
     );
-    // The anchored rest bar grows the toolbar instead of snapping it taller.
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: anchored ? 112 : (embedded ? 48 : kToolbarHeight)),
-      duration: LiftBigMotion.medium,
-      curve: LiftBigMotion.standard,
-      child: body,
-      builder: (context, toolbarHeight, body) => Scaffold(
+    final toolbarHeight = embedded ? 48.0 : kToolbarHeight;
+    return Scaffold(
       primary: !embedded,
       resizeToAvoidBottomInset: false,
       backgroundColor: context.liftBig.background,
@@ -1990,18 +1984,19 @@ class _DayPageState extends State<DayPage> {
             ],
           ),
         ],
-        title: SizedBox(
-          height: toolbarHeight,
-          child: ClipRect(
-          child: OverflowBox(
-            maxHeight: double.infinity,
-            child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
+        title: Row(
           children: [
-            if (anchored && rest != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
+            Flexible(
+              child: Text(
+                formatDisplayDate(widget.dateKey),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+            ),
+            if (anchored && rest != null) ...[
+              const SizedBox(width: 8),
+              Expanded(
                 child: ListenableBuilder(
                   listenable: rest,
                   builder: (context, _) => AnchoredRestTimer(
@@ -2015,47 +2010,33 @@ class _DayPageState extends State<DayPage> {
                   ),
                 ),
               ),
-            Row(
-              children: [
-                Flexible(
-                  child: Text(
-                    formatDisplayDate(widget.dateKey),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
-                  ),
-                ),
-                IconButton(
-                  tooltip: (rest?.isActive ?? false) ? 'Rest Timer' : 'Start Rest',
-                  onPressed: _onHeaderTimer,
-                  visualDensity: embedded ? VisualDensity.compact : null,
-                  icon: const Icon(Icons.timer_outlined),
-                ),
-                InkWell(
-                  onTap: _pickDayRest,
+              const SizedBox(width: 4),
+            ] else
+              IconButton(
+                tooltip: (rest?.isActive ?? false) ? 'Rest Timer' : 'Start Rest',
+                onPressed: _onHeaderTimer,
+                visualDensity: embedded ? VisualDensity.compact : null,
+                icon: const Icon(Icons.timer_outlined),
+              ),
+            InkWell(
+              onTap: _pickDayRest,
+              borderRadius: BorderRadius.circular(8),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  border: Border.all(color: context.liftBig.border),
                   borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    decoration: BoxDecoration(
-                      border: Border.all(color: context.liftBig.border),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      formatRestDurationLabel(chosenRest),
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-                    ),
-                  ),
                 ),
-              ],
+                child: Text(
+                  formatRestDurationLabel(chosenRest),
+                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+                ),
+              ),
             ),
           ],
         ),
-          ),
-        ),
-        ),
       ),
-      body: body!,
-      ),
+      body: body,
     );
   }
 }

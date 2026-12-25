@@ -903,12 +903,12 @@ class _PlansBodyState extends State<_PlansBody> {
             },
           ),
         ],
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         if (!widget.showQuiz)
           FilledButton(
             onPressed: widget.onStartQuiz,
             style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(44),
+              minimumSize: const Size.fromHeight(48),
               textStyle: const TextStyle(
                 fontSize: 15,
                 fontWeight: FontWeight.w800,
@@ -935,7 +935,7 @@ class _PlansBodyState extends State<_PlansBody> {
                 OutlinedButton.icon(
                   onPressed: widget.onToggleQuizCollapsed,
                   style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(44),
+                    minimumSize: const Size.fromHeight(48),
                     foregroundColor: colors.primary,
                     side: BorderSide(color: colors.border),
                     textStyle: const TextStyle(
@@ -972,21 +972,21 @@ class _PlansBodyState extends State<_PlansBody> {
                 ),
             ],
           ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         FilledButton.icon(
           onPressed: widget.onOpenShuffle,
           style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
+            minimumSize: const Size.fromHeight(48),
             textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
           ),
           icon: const Icon(Icons.shuffle),
           label: const Text('Workout Shuffle'),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: widget.onBuildPlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
+            minimumSize: const Size.fromHeight(48),
             foregroundColor: colors.primary,
             side: BorderSide(color: colors.border),
             backgroundColor: colors.card,
@@ -995,11 +995,11 @@ class _PlansBodyState extends State<_PlansBody> {
           icon: const Icon(Icons.edit),
           label: const Text('Build Your Own Plan'),
         ),
-        const SizedBox(height: 6),
+        const SizedBox(height: 10),
         OutlinedButton.icon(
           onPressed: widget.onPastePlan,
           style: OutlinedButton.styleFrom(
-            minimumSize: const Size.fromHeight(44),
+            minimumSize: const Size.fromHeight(48),
             foregroundColor: colors.primary,
             side: BorderSide(color: colors.border),
             backgroundColor: colors.card,
