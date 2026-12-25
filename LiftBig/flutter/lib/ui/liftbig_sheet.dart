@@ -43,6 +43,7 @@ Future<T?> showLiftBigSheet<T>(
   Color? backgroundColor,
   bool isDismissible = true,
   bool enableDrag = true,
+  double pullDownDismissPixels = 48,
 }) {
   liftBigSelectionHaptic();
   final colors = context.liftBig;
@@ -66,6 +67,7 @@ Future<T?> showLiftBigSheet<T>(
               alignment: Alignment.bottomCenter,
               child: _PullDownToDismiss(
                 enabled: isDismissible && enableDrag,
+                threshold: pullDownDismissPixels,
                 child: Material(
                   color: backgroundColor ?? colors.card,
                   shape: RoundedRectangleBorder(
@@ -105,9 +107,14 @@ Future<T?> showLiftBigSheet<T>(
 
 /// Clamped lists do not hand a downward pull to the sheet. Close after a short pull from the top.
 class _PullDownToDismiss extends StatefulWidget {
-  const _PullDownToDismiss({required this.enabled, required this.child});
+  const _PullDownToDismiss({
+    required this.enabled,
+    required this.threshold,
+    required this.child,
+  });
 
   final bool enabled;
+  final double threshold;
   final Widget child;
 
   @override
@@ -133,7 +140,7 @@ class _PullDownToDismissState extends State<_PullDownToDismiss> {
             notification.overscroll < 0 &&
             notification.metrics.pixels <= 0) {
           _pulled += -notification.overscroll;
-          if (_pulled > 48) {
+          if (_pulled > widget.threshold) {
             _pulled = 0;
             WidgetsBinding.instance.addPostFrameCallback((_) => _close());
           }
