@@ -3,67 +3,44 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'companion/companion_bridge.dart';
-import 'data/app_database.dart';
 import 'journal/journal_repository.dart';
 import 'pro/pro_status.dart';
 import 'reminder/daily_lift_notifications.dart';
-import 'rest/rest_notifications.dart';
 import 'rest/rest_timer_controller.dart';
-import 'sync/firebase_bootstrap.dart';
+import 'startup/app_startup.dart';
+import 'startup/startup_error_log.dart';
+import 'startup/startup_timeouts.dart';
 import 'sync/sync_controller.dart';
 import 'theme.dart';
 import 'ui/app_shell.dart';
-import 'ui/theme_backdrop.dart';
 import 'ui/rest_timer_scope.dart';
 import 'ui/rest_timer_tile.dart';
+import 'ui/startup_gate.dart';
+import 'ui/theme_backdrop.dart';
+
+final StartupErrorLog liftBigStartupErrorLog = StartupErrorLog();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final journal = JournalRepository(AppDatabase.defaults());
-  final notifications = FlutterRestNotificationScheduler();
-  final restTimer = RestTimerController(
-    journal: journal,
-    notifications: notifications,
-  );
-  // First frame needs Firebase, a restored rest timer, and the local theme so
-  // the default palette never flashes before the user's saved choice.
-  final (firebaseReady, _, themeId, proActive) = await (
-    initializeFirebaseIfReady(),
-    notifications.initialize().then((_) => restTimer.load()),
-    journal.loadColorThemeId(),
-    ProStatus(
-      unlockStore: JournalTesterUnlockStore(journal),
-    ).refresh(),
-  ).wait;
-  final sync = SyncController(journal: journal, firebaseReady: firebaseReady);
-  final dailyReminder = FlutterDailyLiftReminderScheduler(
-    restScheduler: notifications,
-  );
+  liftBigStartupErrorLog.install();
+  // Paint immediately. Firebase, SQLite, and notifications finish behind this.
   runApp(
-    LiftBigApp(
-      journal: journal,
-      sync: sync,
-      restTimer: restTimer,
-      dailyReminder: dailyReminder,
-      initialThemeId: themeId,
-      initialProActive: proActive,
+    StartupGate(
+      startup: AppStartup(errorLog: liftBigStartupErrorLog),
+      errorLog: liftBigStartupErrorLog,
+      onReady: (session) {
+        unawaited(liftBigStartupErrorLog.clear());
+        unawaited(finishStartup(session));
+      },
+      builder: (session) => LiftBigApp(
+        journal: session.journal,
+        sync: session.sync,
+        restTimer: session.restTimer,
+        dailyReminder: session.dailyReminder,
+        initialThemeId: session.themeId,
+      ),
     ),
   );
-  unawaited(_finishStartup(journal, sync, dailyReminder));
-}
-
-/// Work the first frame does not need. Sync notifies its listeners when loaded.
-Future<void> _finishStartup(
-  JournalRepository journal,
-  SyncController sync,
-  DailyLiftReminderScheduler dailyReminder,
-) async {
-  await Future.wait([
-    sync.load(),
-    journal.loadWatchCompanionSettings().then(CompanionBridge.shared.setWatchCompanions),
-    journal.loadDailyLiftReminderSettings().then(dailyReminder.applySettings),
-  ]);
 }
 
 class LiftBigApp extends StatefulWidget {
@@ -108,6 +85,9 @@ class _LiftBigAppState extends State<LiftBigApp>
     _themes.addListener(_onTheme);
     widget.sync.addListener(_onAccountSync);
     _syncBackdropMotion();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      unawaited(_loadTheme());
+    });
   }
 
   var _sawSettingsRevision = 0;
@@ -136,10 +116,22 @@ class _LiftBigAppState extends State<LiftBigApp>
   }
 
   Future<void> _loadTheme() async {
-    final id = await widget.journal.loadColorThemeId();
-    final pro = await ProStatus(
-      unlockStore: JournalTesterUnlockStore(widget.journal),
-    ).refresh();
+    String? id;
+    try {
+      id = await widget.journal.loadColorThemeId().timeout(
+        startupSqliteTimeout,
+      );
+    } catch (_) {
+      id = widget.initialThemeId;
+    }
+    var pro = false;
+    try {
+      pro = await ProStatus(
+        unlockStore: JournalTesterUnlockStore(widget.journal),
+      ).refresh().timeout(startupStoreKitTimeout);
+    } catch (_) {
+      pro = widget.initialProActive;
+    }
     if (!mounted) return;
     _themes.applyStored(id, proActive: pro);
   }
