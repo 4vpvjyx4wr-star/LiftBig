@@ -28,29 +28,37 @@ class LiftBigSectionCard extends StatelessWidget {
           borderRadius: BorderRadius.circular(dense ? 14 : 16),
           border: Border.all(color: palette.border),
         ),
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(16, dense ? 10 : 14, 16, dense ? 8 : 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      title,
-                      style: TextStyle(
-                        fontSize: dense ? 18 : 24,
-                        fontWeight: FontWeight.w800,
-                        color: palette.primary,
+        child: Material(
+          type: MaterialType.transparency,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              dense ? 10 : 14,
+              16,
+              dense ? 8 : 10,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: dense ? 18 : 24,
+                          fontWeight: FontWeight.w800,
+                          color: palette.primary,
+                        ),
                       ),
                     ),
-                  ),
-                  ?trailing,
-                ],
-              ),
-              SizedBox(height: dense ? 4 : 6),
-              ...children,
-            ],
+                    ?trailing,
+                  ],
+                ),
+                SizedBox(height: dense ? 4 : 6),
+                ...children,
+              ],
+            ),
           ),
         ),
       ),
