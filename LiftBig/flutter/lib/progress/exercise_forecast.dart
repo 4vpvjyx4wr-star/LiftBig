@@ -82,7 +82,7 @@ List<PredictedLiftSession> predictFutureLiftSessions({
     out.add(PredictedLiftSession(weightLbs: weightLbs, reps: reps));
     projected.add(
       HistorySet(
-        dateKey: '9999-01-${(step + 1).toString().padLeft(2, '0')}',
+        dateKey: '9999-01-${(step + 1).toString().padLeft(4, '0')}',
         exerciseName: exerciseName,
         reps: '$reps',
         weight: formatPredictedWeight(weightLbs),
