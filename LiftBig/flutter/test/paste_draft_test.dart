@@ -139,7 +139,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Paste a plan'), findsOneWidget);
 
-    await tester.drag(find.byType(SingleChildScrollView), const Offset(0, 64));
+    await tester.drag(find.byType(TextField), const Offset(0, 64));
     await tester.pumpAndSettle();
     expect(find.text('Paste a plan'), findsOneWidget);
 
