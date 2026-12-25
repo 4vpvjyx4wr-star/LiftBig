@@ -982,7 +982,7 @@ class _SettingsPageState extends State<SettingsPage> {
   List<Widget> _cloudSection(SyncController sync) {
     return [
       Text(
-        'The journal is stored on this phone. Sync stays off until you sign in and turn this switch on.',
+        'The journal is on this phone and works offline. Sync stays optional and off by default. Turn it on to copy the journal when you are signed in and online.',
         style: TextStyle(color: context.liftBig.muted),
       ),
       const SizedBox(height: 8),
@@ -1562,7 +1562,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   _settingsCard('Account and Sync', _cloudSection(sync)),
                   _settingsCard('Backup', [
                   Text(
-                    'JSON import is the legacy path for an existing LiftBig backup.',
+                    'Export a backup before you reinstall. Import that file after the reinstall. Deleting the app deletes the journal.',
                     style: TextStyle(color: context.liftBig.muted),
                   ),
                   const SizedBox(height: 8),

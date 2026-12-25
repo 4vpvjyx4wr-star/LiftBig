@@ -4,8 +4,10 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../backup/backup_parser.dart';
+import '../backup/journal_snapshot_store.dart';
 import '../journal/journal_repository.dart';
 import '../theme.dart';
 import 'keyboard_dismiss.dart';
@@ -30,7 +32,7 @@ class _ImportSheet extends StatefulWidget {
   State<_ImportSheet> createState() => _ImportSheetState();
 }
 
-const savedBackupFileName = 'liftbig-backup.json';
+const savedBackupFileName = journalSnapshotFileName;
 
 const missingSavedBackupMessage =
     'Save the backup as liftbig-backup.json, then the file will be picked up after the next copy into the app.';
@@ -59,6 +61,15 @@ Directory applicationDocumentsDirectory() {
   return Directory('${Directory(temporary).parent.path}/Documents');
 }
 
+/// Prefers the path_provider documents folder the rolling snapshot writes to.
+Future<Directory> savedBackupDocumentsDirectory() async {
+  try {
+    return await getApplicationDocumentsDirectory();
+  } catch (_) {
+    return applicationDocumentsDirectory();
+  }
+}
+
 class _ImportSheetState extends State<_ImportSheet> {
   String? _error;
   bool _busy = false;
@@ -66,7 +77,9 @@ class _ImportSheetState extends State<_ImportSheet> {
   Future<void> _importSavedFile() async {
     if (_busy) return;
     try {
-      final text = await readSavedBackupFile(applicationDocumentsDirectory());
+      final text = await readSavedBackupFile(
+        await savedBackupDocumentsDirectory(),
+      );
       if (!mounted) return;
       await _importText(text);
     } on MissingSavedBackup catch (error) {

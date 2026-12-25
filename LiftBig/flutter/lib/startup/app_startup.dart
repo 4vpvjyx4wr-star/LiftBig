@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import '../backup/journal_snapshot.dart';
+import '../backup/journal_snapshot_store_stub.dart'
+    if (dart.library.io) '../backup/journal_snapshot_store_io.dart';
 import '../companion/companion_bridge.dart';
 import '../data/app_database.dart';
 import '../journal/journal_repository.dart';
@@ -20,6 +23,7 @@ class StartupSession {
     required this.dailyReminder,
     required this.notifications,
     this.themeId,
+    this.snapshotKeeper,
   });
 
   final JournalRepository journal;
@@ -28,8 +32,10 @@ class StartupSession {
   final DailyLiftReminderScheduler dailyReminder;
   final RestNotificationScheduler notifications;
   final String? themeId;
+  final JournalSnapshotKeeper? snapshotKeeper;
 
   Future<void> dispose() async {
+    await snapshotKeeper?.flush();
     restTimer.dispose();
     sync.dispose();
     await journal.db.close();
@@ -60,9 +66,12 @@ class AppStartup {
     JournalFactory? createJournal,
     NotificationFactory? createNotifications,
     this.errorLog,
+    this.snapshotStore,
+    this.wipeUnreadableDatabase,
     this.firebaseTimeout = startupFirebaseTimeout,
     this.notificationsTimeout = startupNotificationsTimeout,
     this.sqliteTimeout = startupSqliteTimeout,
+    this.snapshotDebounce = const Duration(seconds: 1),
   }) : initializeFirebase = initializeFirebase ?? initializeFirebaseIfReady,
        createJournal =
            createJournal ?? (() => JournalRepository(AppDatabase.defaults())),
@@ -73,9 +82,12 @@ class AppStartup {
   final JournalFactory createJournal;
   final NotificationFactory createNotifications;
   final StartupErrorLog? errorLog;
+  final JournalSnapshotStore? snapshotStore;
+  final WipeJournalFiles? wipeUnreadableDatabase;
   final Duration firebaseTimeout;
   final Duration notificationsTimeout;
   final Duration sqliteTimeout;
+  final Duration snapshotDebounce;
 
   Future<StartupSession> run() async {
     final firebaseReady = completeWithinOr(
@@ -84,7 +96,7 @@ class AppStartup {
       false,
     );
 
-    final journal = createJournal();
+    var journal = createJournal();
     String? themeId;
     try {
       themeId = await completeWithin(journal.loadColorThemeId(), sqliteTimeout);
@@ -93,8 +105,31 @@ class AppStartup {
       try {
         await journal.db.close();
       } catch (_) {}
-      throw JournalOpenException(error);
+      final restored = await _restoreAfterFailedOpen();
+      if (restored == null) throw JournalOpenException(error);
+      journal = restored;
+      try {
+        themeId = await completeWithin(
+          journal.loadColorThemeId(),
+          sqliteTimeout,
+        );
+      } catch (restoreError, restoreStack) {
+        await errorLog?.record(restoreError, restoreStack);
+        try {
+          await journal.db.close();
+        } catch (_) {}
+        throw JournalOpenException(restoreError);
+      }
     }
+
+    final store = snapshotStore ?? createPlatformJournalSnapshotStore();
+    final snapshotKeeper = JournalSnapshotKeeper(
+      journal: journal,
+      store: store,
+      debounce: snapshotDebounce,
+    );
+    snapshotKeeper.attach();
+    unawaited(snapshotKeeper.writeNow());
 
     final notifications = createNotifications();
     try {
@@ -125,6 +160,16 @@ class AppStartup {
       dailyReminder: dailyReminder,
       notifications: notifications,
       themeId: themeId,
+      snapshotKeeper: snapshotKeeper,
+    );
+  }
+
+  Future<JournalRepository?> _restoreAfterFailedOpen() {
+    return restoreJournalFromSnapshot(
+      store: snapshotStore ?? createPlatformJournalSnapshotStore(),
+      createJournal: createJournal,
+      sqliteTimeout: sqliteTimeout,
+      wipeUnreadableDatabase: wipeUnreadableDatabase,
     );
   }
 }
@@ -139,5 +184,6 @@ Future<void> finishStartup(StartupSession session) async {
     session.journal.loadDailyLiftReminderSettings().then(
       session.dailyReminder.applySettings,
     ),
+    session.snapshotKeeper?.writeNow() ?? Future<void>.value(),
   ]);
 }

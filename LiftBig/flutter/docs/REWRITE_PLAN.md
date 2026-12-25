@@ -8,7 +8,7 @@ The prompt that asked for this file assumed a greenfield rewrite: no data migrat
 
 LiftBig is a workout journal. The live product is a Vue app, also wrapped with Capacitor as iOS TestFlight **1.0 (2)**. This rework is a new Flutter app at `LiftBig/flutter/` so one codebase can later ship iOS, Android, and web. The Vue site and the Capacitor Xcode project stay as they are until a later cutover.
 
-The phone keeps the journal in SQLite so history can be queried with no account. Firestore is only an optional cloud copy after sign-in. Fewer than five early users may import an existing LiftBig JSON backup. That importer is a legacy path: keep it, and do not add import screens, file-drop flows, or store copy. Import is not part of the store app. For those users, the imported journal is the product, not a sample.
+The phone keeps the journal in SQLite so history can be queried with no account. Firestore is only an optional cloud copy after sign-in. After successful writes the app keeps a rolling `liftbig-backup.json` in app documents. Testers export that backup before a reinstall, import it after, and deleting the app deletes the journal. The existing importer stays on the settings screen.
 
 ## Vocabulary
 
@@ -42,7 +42,7 @@ Field mapping on a logged day:
 - iCloud in the Capacitor app is not ported. Optional Firestore replaces it for this version.
 - Web is a Flutter target. Replacing https://liftbig.julianmcgookin.com is a late phase, not the next one.
 - Schema changes go through a Drift migration and an edit to this file before the code change.
-- JSON import is a legacy path for fewer than five early users. The existing importer stays. Do not add import screens, file-drop flows, or store copy. Import is not part of the store app. The only place that opens it is the settings screen.
+- JSON backup is how a tester keeps the journal across a reinstall. Export before deleting the app, import after. The rolling `liftbig-backup.json` uses the same format. The only place that opens import is the settings screen.
 - Import backup is not on the home calendar. Settings opens the existing import sheet. Do not add a second import flow.
 - Empty sets on a lift are filled from that lift’s earlier logged sets. The formula is the Vue one in `LiftBig/src/utils/progressiveOverload.ts` (`predictWorkoutGoals` and the Epley estimated-strength helpers). Do not invent a new formula. Warmup sets do not count (`setCountsTowardProgress` in `LiftBig/src/types/workout.ts`). The reps written on the set are the top of the predicted range (`getDefaultLogRepsForTarget`). Done accepts the weight and reps already on the set as what was performed. Tapping the weight or the reps opens editing: a typed number, or the same kind of stepped selector the Vue set row uses (weight in 5 lb steps from 0 to 500, reps from 1 to 50).
 - Auto-fill of that prediction is on by default. The switch lives in `local_settings` under `auto_fill_sets` (`true` or `false`). A missing key means on. When it is off, new sets are not pre-filled.
@@ -121,9 +121,9 @@ Done:
 - Set fields are weight, then reps. No Material divider between sets.
 - Marking a set done records the weight and reps on that set. It does not start rest unless `start_timer_on_done` is on. The timer button beside Done starts the countdown on every lift. Long-press sets that lift’s `targetRestSeconds`. The length is that value when it is greater than zero, otherwise the imported settings average, which defaults to 60. Skip and completion use the app-wide rest banner. A local notification fires when rest finishes, including on the lock screen. Apple Watch rest alerts stay out of scope here; they remain a later, Pro-gated companion like the Capacitor app.
 - Empty sets are pre-filled from prior working sets for that lift when `auto_fill_sets` is on (the default). Warmup sets are ignored by the prediction. With no history, auto-fill suggests a working weight from the **Strength Level** Intermediate standard (https://strengthlevel.com/strength-standards) at about the 50th percentile for that lift relative to body weight, converted to the rep goal. If body weight is unset in Settings, suggestions use a labeled **180 lb default** and do not write `body_weight_lbs` until the user saves body weight there. Cardio and circuits are not pre-filled with a weight and rep goal.
-- Legacy JSON backup import for fewer than five early users. Dates in the file replace those days. Other local days stay. The parser still reads `planName`, `planFolderName`, and `planNotes` and writes `workoutName`, `planName`, and `workoutNotes`. `liftbig_templates` stays the backup key. Do not add import screens, file-drop flows, or store copy. Templates and settings are stored as JSON strings in `local_settings`, not as their own tables yet.
+- JSON backup import. Dates in the file replace those days. Other local days stay. The parser still reads `planName`, `planFolderName`, and `planNotes` and writes `workoutName`, `planName`, and `workoutNotes`. `liftbig_templates` stays the backup key. After successful writes the app keeps `liftbig-backup.json` in app documents. Templates and settings are stored as JSON strings in `local_settings`, not as their own tables yet.
 - Settings screen with a sync switch that defaults to off. Sync does nothing until `kFirebaseEnabled` is true and Firebase config files exist. Do not invent API keys.
-- Launch calls `runApp` immediately with a branded loading screen, then finishes bootstrap behind it. Firebase, StoreKit, notifications, and the first SQLite read have timeouts so a hung plugin cannot leave the navy launch canvas up. StoreKit and the Pro-aware theme refresh run after first paint. A failed start shows Retry and the last-start error from local `FlutterError` / `PlatformDispatcher` logging. If the database will not open, Retry is the recovery on this path. Do not invent Firebase keys.
+- Launch calls `runApp` immediately with a branded loading screen, then finishes bootstrap behind it. Firebase, StoreKit, notifications, and the first SQLite read have timeouts so a hung plugin cannot leave the navy launch canvas up. StoreKit and the Pro-aware theme refresh run after first paint. A failed start shows Retry and the last-start error from local `FlutterError` / `PlatformDispatcher` logging. If the database will not open, the app restores `liftbig-backup.json` when that snapshot is newer than a readable database, or when the database cannot be read. Retry stays if restore cannot run. Do not invent Firebase keys.
 
 Not built yet: library favorites and swap, editing the lifts inside a Plan, scheduling a whole Plan across the calendar, Community Plans, plates, one-rep max, themes, daily reminders, Health, and Watch. Rest-finished lock-screen notifications are in the Flutter app. Watch rest alerts remain later and Pro-gated, matching Capacitor.
 
@@ -148,7 +148,8 @@ Logging and import placement for this pass:
 - [x] `auto_fill_sets` defaults on and survives a new repository on the same database.
 - [x] `start_timer_on_done` defaults off and survives a new repository on the same database.
 - [x] `flutter analyze` and `flutter test` pass.
-- [x] Launch paints before Firebase, SQLite, notifications, and StoreKit finish. Timeouts, Retry, and the last-start error are covered by tests. Snapshot restore stays a later recovery path.
+- [x] Launch paints before Firebase, SQLite, notifications, and StoreKit finish. Timeouts, Retry, and the last-start error are covered by tests.
+- [x] After successful writes, a rolling `liftbig-backup.json` is kept in app documents. A failed open restores that snapshot when it is newer than a readable database.
 
 ## Target architecture
 
@@ -157,7 +158,7 @@ lib/
   data/        Drift tables and AppDatabase
   model/       Journal day, exercise, and set values
   journal/     JournalRepository
-  backup/      JSON backup parser
+  backup/      JSON backup parser and rolling snapshot
   catalog/     Lift library and premade plan data
   plans/       Pick a Plan scoring and workout shuffle
   progress/    Lift series and achievements

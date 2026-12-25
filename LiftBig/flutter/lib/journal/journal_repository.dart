@@ -250,6 +250,7 @@ class JournalRepository {
 
   final AppDatabase db;
   final List<void Function()> _localWriteListeners = [];
+  final List<void Function()> _journalCommitListeners = [];
   int _suppressLocalWrites = 0;
 
   String nowStamp([DateTime? now]) =>
@@ -263,6 +264,14 @@ class JournalRepository {
     _localWriteListeners.remove(listener);
   }
 
+  void addJournalCommitListener(void Function() listener) {
+    _journalCommitListeners.add(listener);
+  }
+
+  void removeJournalCommitListener(void Function() listener) {
+    _journalCommitListeners.remove(listener);
+  }
+
   /// Remote applies use this so a download does not schedule another upload.
   Future<T> runWithoutLocalWriteNotice<T>(Future<T> Function() action) async {
     _suppressLocalWrites++;
@@ -270,14 +279,26 @@ class JournalRepository {
       return await action();
     } finally {
       _suppressLocalWrites--;
+      if (_suppressLocalWrites == 0) _noteJournalCommit();
     }
   }
 
   void _noteLocalWrite() {
+    _noteJournalCommit();
     if (_suppressLocalWrites > 0) return;
     final listeners = List<void Function()>.of(_localWriteListeners);
     // Listeners start the sync timer. Notify outside Drift's transaction zone
     // so that timer does not query a transaction that has already closed.
+    Zone.root.scheduleMicrotask(() {
+      for (final listener in listeners) {
+        listener();
+      }
+    });
+  }
+
+  /// Snapshot keepers listen here, including remote applies that skip sync.
+  void _noteJournalCommit() {
+    final listeners = List<void Function()>.of(_journalCommitListeners);
     Zone.root.scheduleMicrotask(() {
       for (final listener in listeners) {
         listener();
@@ -377,11 +398,12 @@ class JournalRepository {
     return list;
   }
 
-  Future<void> replaceDay(JournalDay day) {
-    return db.transaction(() async {
+  Future<void> replaceDay(JournalDay day) async {
+    await db.transaction(() async {
       await _deleteDayRows(day.dateKey);
       await _insertDay(day);
     });
+    _noteJournalCommit();
   }
 
   /// Append one exercise and its sets. Clears a rest-day flag on that date.
@@ -1581,6 +1603,9 @@ class JournalRepository {
         ),
       );
       return 'swapped';
+    }).then((result) {
+      if (result != null) _noteJournalCommit();
+      return result;
     });
   }
 
