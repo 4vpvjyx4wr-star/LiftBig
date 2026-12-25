@@ -80,6 +80,10 @@ abstract final class SettingKeys {
   static const pastePromptOptions = 'paste_prompt_options';
   static const welcomeDismissed = 'welcome_dismissed';
   static const activePlanSchedule = 'active_plan_schedule';
+  static const pastePlanDraft = 'paste_plan_draft';
+  static const pasteWorkoutDraft = 'paste_workout_draft';
+  static const pasteExercisesDraft = 'paste_exercises_draft';
+  static const planBuilderDraft = 'plan_builder_draft';
 }
 
 /// Preferences copied to `users/{uid}/settings/app`.
@@ -1847,6 +1851,17 @@ class JournalRepository {
 
   Future<void> setPastePromptOptionsJson(String json) {
     return _put(SettingKeys.pastePromptOptions, json);
+  }
+
+  /// Local paste or builder scratch. Empty string means no draft.
+  Future<String?> localDraftJson(String key) => _get(key);
+
+  Future<void> setLocalDraftJson(String key, String json) {
+    return _put(key, json);
+  }
+
+  Future<void> clearLocalDraft(String key) {
+    return _put(key, '');
   }
 
   /// On unless the stored value is the word `false`.

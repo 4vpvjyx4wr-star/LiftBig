@@ -11,6 +11,7 @@ import '../journal/lift_name_convergence.dart';
 import '../journal/set_prescription.dart';
 import '../plans/custom_plans.dart';
 import '../plans/pasted_plan.dart';
+import '../plans/plan_drafts.dart';
 import '../theme.dart';
 import 'exercise_info_sheet.dart';
 import 'keyboard_dismiss.dart';
@@ -30,6 +31,8 @@ Future<bool> showBuildPlanSheet(
 }) async {
   final saved = await showLiftBigSheet<bool>(
     context,
+    isDismissible: false,
+    enableDrag: false,
     builder: (context) => SizedBox(
       height: liftBigPreferredHeight(context, 0.92),
       child: _BuildPlanSheet(
@@ -48,19 +51,13 @@ Future<bool> showPastePlanSheet(
   required LiftBigCatalog catalog,
   required JournalRepository journal,
 }) async {
-  final pasted = await showLiftBigSheet<_PasteResult>(
+  final parsed = await _pasteUntilParsed(
     context,
-    builder: (context) => sheetAboveKeyboard(
-      context,
-      _PastePlanSheet(journal: journal),
-    ),
+    catalog: catalog,
+    journal: journal,
+    draftKey: SettingKeys.pastePlanDraft,
   );
-  if (pasted == null || !context.mounted) return false;
-  final parsed = parsePastedPlan(pasted.text, catalog.lifts, mode: pasted.mode);
-  if (parsed == null) {
-    showLiftBigNotice(context, 'No exercises were found in that text.');
-    return false;
-  }
+  if (parsed == null || !context.mounted) return false;
   return showBuildPlanSheet(
     context,
     catalog: catalog,
@@ -75,33 +72,99 @@ Future<CatalogWorkout?> showPasteWorkoutForDaySheet(
   required LiftBigCatalog catalog,
   required JournalRepository journal,
 }) async {
-  final pasted = await showLiftBigSheet<_PasteResult>(
+  final parsed = await _pasteUntilParsed(
     context,
-    builder: (context) => sheetAboveKeyboard(
+    catalog: catalog,
+    journal: journal,
+    draftKey: SettingKeys.pasteWorkoutDraft,
+    title: 'Paste a plan',
+    detail:
+        'Paste your workout here, one lift on each line. If the notes are a mess, tap the "i" on the top right of this page, copy the prompt, and have any AI rewrite them. Then paste what it gives you into this box.',
+    hintText:
+        'Example (replace with yours)\nBench Press 3x8-12 @ 185\nRest 90s\nA1. Pull-Up 3x8\nA2. Dumbbell Curl 3x12 @ 30',
+    boxName: 'Paste a plan',
+    singleWorkout: true,
+  );
+  if (parsed == null || parsed.workouts.isEmpty) return null;
+  await journal.clearLocalDraft(SettingKeys.pasteWorkoutDraft);
+  return catalogWorkoutFromBuilt(parsed.workouts.first, id: 'pasted');
+}
+
+/// Opens the paste sheet until parse finds exercises, or the lifter leaves.
+///
+/// A failed parse reopens the same text instead of dropping it.
+Future<ParsedPlan?> _pasteUntilParsed(
+  BuildContext context, {
+  required LiftBigCatalog catalog,
+  required JournalRepository journal,
+  required String draftKey,
+  String title = 'Paste a plan',
+  String? detail,
+  String? hintText,
+  String boxName = 'Paste a plan',
+  bool singleWorkout = false,
+}) async {
+  String? retryText;
+  PasteMode? retryMode;
+  while (true) {
+    if (!context.mounted) return null;
+    final pasted = await showLiftBigSheet<_PasteResult>(
       context,
-      _PastePlanSheet(
-        journal: journal,
-        title: 'Paste a plan',
-        detail:
-            'Paste your workout here, one lift on each line. If the notes are a mess, tap the "i" on the top right of this page, copy the prompt, and have any AI rewrite them. Then paste what it gives you into this box.',
-        hintText:
-            'Example (replace with yours)\nBench Press 3x8-12 @ 185\nRest 90s\nA1. Pull-Up 3x8\nA2. Dumbbell Curl 3x12 @ 30',
-        boxName: 'Paste a plan',
-        singleWorkout: true,
+      isDismissible: false,
+      enableDrag: false,
+      builder: (context) => sheetAboveKeyboard(
+        context,
+        _PastePlanSheet(
+          journal: journal,
+          draftKey: draftKey,
+          title: title,
+          detail: detail ??
+              'Paste your plan here. A day name, then one lift on each line, is plenty. If what you have is messy, tap the "i" on the top right of this page, copy the prompt, and let any AI tidy it before you paste it in.',
+          hintText: hintText ??
+              'Example (replace with yours)\nDay: Push\nBench Press 3x8-12 @ 185\nRest 90s\n\nDay: Pull\nBarbell Row 4x6 @ 135',
+          boxName: boxName,
+          singleWorkout: singleWorkout,
+          initialText: retryText,
+          initialMode: retryMode,
+        ),
       ),
+    );
+    if (pasted == null || !context.mounted) return null;
+    final parsed = parsePastedPlan(
+      pasted.text,
+      catalog.lifts,
+      mode: singleWorkout ? PasteMode.singleWorkout : pasted.mode,
+    );
+    if (parsed != null && parsed.workouts.isNotEmpty) return parsed;
+    showLiftBigNotice(context, 'No exercises were found in that text.');
+    retryText = pasted.text;
+    retryMode = pasted.mode;
+  }
+}
+
+Future<bool> confirmDiscardPlanWork(
+  BuildContext context, {
+  required String title,
+  required String message,
+}) async {
+  final discard = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(title),
+      content: Text(message),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, false),
+          child: const Text('Keep editing'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, true),
+          child: const Text('Discard'),
+        ),
+      ],
     ),
   );
-  if (pasted == null || !context.mounted) return null;
-  final parsed = parsePastedPlan(
-    pasted.text,
-    catalog.lifts,
-    mode: PasteMode.singleWorkout,
-  );
-  if (parsed == null || parsed.workouts.isEmpty) {
-    showLiftBigNotice(context, 'No exercises were found in that text.');
-    return null;
-  }
-  return catalogWorkoutFromBuilt(parsed.workouts.first, id: 'pasted');
+  return discard == true;
 }
 
 class LiftChoice {
@@ -152,6 +215,48 @@ class _DraftExercise {
       isCircuit: exercise.isCircuit,
       notes: exercise.notes ?? '',
       prescribedSets: exercise.prescribedSets,
+    );
+  }
+
+  factory _DraftExercise.fromDraft(
+    PlanBuilderDraftExercise draft,
+    List<LibraryLift> lifts,
+  ) {
+    final lift = draft.liftIn(lifts);
+    return _DraftExercise(
+      lift: lift,
+      customName: lift == null
+          ? (draft.customName.trim().isEmpty ? (draft.libraryId ?? '') : draft.customName)
+          : '',
+      sets: draft.sets,
+      reps: draft.reps,
+      weight: draft.weight,
+      supersetGroupId: draft.supersetGroupId,
+      supersetLabel: draft.supersetLabel,
+      supersetOrder: draft.supersetOrder,
+      targetRestSeconds: draft.targetRestSeconds,
+      holdSeconds: draft.holdSeconds,
+      isCircuit: draft.isCircuit,
+      notes: draft.notes,
+      prescribedSets: draft.prescribedSets,
+    );
+  }
+
+  PlanBuilderDraftExercise toDraft() {
+    return PlanBuilderDraftExercise(
+      libraryId: lift?.id,
+      customName: customName,
+      sets: sets.text,
+      reps: reps.text,
+      weight: weight.text,
+      supersetGroupId: supersetGroupId,
+      supersetLabel: supersetLabel,
+      supersetOrder: supersetOrder,
+      targetRestSeconds: targetRestSeconds,
+      holdSeconds: holdSeconds,
+      isCircuit: isCircuit,
+      notes: notes,
+      prescribedSets: prescribedSets == null ? null : [...prescribedSets!],
     );
   }
 
@@ -244,6 +349,33 @@ class _DraftWorkout {
   bool collapsed = false;
   bool showNotes;
 
+  factory _DraftWorkout.fromDraft(
+    PlanBuilderDraftWorkout draft,
+    List<LibraryLift> lifts,
+  ) {
+    final workout = _DraftWorkout(
+      name: draft.name,
+      notes: draft.notes,
+      exercises: [
+        for (final exercise in draft.exercises)
+          _DraftExercise.fromDraft(exercise, lifts),
+      ],
+    );
+    workout.collapsed = draft.collapsed;
+    workout.showNotes = draft.showNotes || draft.notes.trim().isNotEmpty;
+    return workout;
+  }
+
+  PlanBuilderDraftWorkout toDraft() {
+    return PlanBuilderDraftWorkout(
+      name: name.text,
+      notes: notes.text,
+      collapsed: collapsed,
+      showNotes: showNotes,
+      exercises: [for (final exercise in exercises) exercise.toDraft()],
+    );
+  }
+
   void dispose() {
     name.dispose();
     notes.dispose();
@@ -306,6 +438,10 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
   late final TextEditingController _planName;
   late final List<_DraftWorkout> _workouts;
   var _saving = false;
+  var _discarded = false;
+  var _allowPop = false;
+  var _draftReady = false;
+  String _baseline = '';
 
   @override
   void initState() {
@@ -330,15 +466,124 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
         _settleDraftGroups(workout.exercises);
       }
     }
+    _planName.addListener(_persistDraft);
+    for (final workout in _workouts) {
+      _hookWorkout(workout);
+    }
+    _baseline = _encodeDraft().encode();
+    _restoreDraft();
   }
 
   @override
   void dispose() {
+    if (!_discarded) _persistDraft();
     _planName.dispose();
     for (final workout in _workouts) {
       workout.dispose();
     }
     super.dispose();
+  }
+
+  bool get _fromPaste =>
+      widget.initial != null && widget.replacePlanId == null;
+
+  PlanBuilderDraft _encodeDraft() {
+    return PlanBuilderDraft(
+      replacePlanId: widget.replacePlanId,
+      name: _planName.text,
+      workouts: [for (final workout in _workouts) workout.toDraft()],
+    );
+  }
+
+  bool get _hasUnsavedWork {
+    final draft = _encodeDraft();
+    if (draft.isEmpty) return false;
+    if (_fromPaste) return true;
+    if (widget.replacePlanId != null) return draft.encode() != _baseline;
+    return true;
+  }
+
+  void _hookWorkout(_DraftWorkout workout) {
+    workout.name.addListener(_persistDraft);
+    workout.notes.addListener(_persistDraft);
+    for (final exercise in workout.exercises) {
+      _hookExercise(exercise);
+    }
+  }
+
+  void _hookExercise(_DraftExercise exercise) {
+    exercise.sets.addListener(_persistDraft);
+    exercise.reps.addListener(_persistDraft);
+    exercise.weight.addListener(_persistDraft);
+  }
+
+  Future<void> _restoreDraft() async {
+    if (_fromPaste) {
+      _draftReady = true;
+      _persistDraft();
+      return;
+    }
+    try {
+      final raw = await widget.journal.localDraftJson(SettingKeys.planBuilderDraft);
+      final draft = PlanBuilderDraft.decode(raw);
+      if (!mounted || draft == null || !draft.matches(widget.replacePlanId)) {
+        return;
+      }
+      if (_encodeDraft().encode() != _baseline) return;
+      setState(() {
+        _planName.text = draft.name;
+        for (final workout in _workouts) {
+          workout.dispose();
+        }
+        _workouts
+          ..clear()
+          ..addAll([
+            for (final workout in draft.workouts)
+              _DraftWorkout.fromDraft(workout, widget.catalog.lifts),
+          ]);
+        if (_workouts.isEmpty) _workouts.add(_DraftWorkout());
+        for (final workout in _workouts) {
+          _settleDraftGroups(workout.exercises);
+          _hookWorkout(workout);
+        }
+      });
+    } finally {
+      _draftReady = true;
+    }
+  }
+
+  void _persistDraft() {
+    if (!_draftReady || _discarded || _saving) return;
+    final draft = _encodeDraft();
+    if (draft.isEmpty) {
+      widget.journal.clearLocalDraft(SettingKeys.planBuilderDraft);
+      return;
+    }
+    widget.journal.setLocalDraftJson(
+      SettingKeys.planBuilderDraft,
+      draft.encode(),
+    );
+  }
+
+  Future<void> _requestClose() async {
+    if (_hasUnsavedWork) {
+      final discard = await confirmDiscardPlanWork(
+        context,
+        title: 'Discard this plan?',
+        message: 'The unsaved plan will be cleared.',
+      );
+      if (!discard || !mounted) return;
+      _discarded = true;
+      await widget.journal.clearLocalDraft(SettingKeys.planBuilderDraft);
+    } else {
+      _discarded = true;
+      if (_encodeDraft().isEmpty) {
+        await widget.journal.clearLocalDraft(SettingKeys.planBuilderDraft);
+      }
+    }
+    if (!mounted) return;
+    _allowPop = true;
+    Navigator.pop(context, false);
   }
 
   LibraryLift? _libraryMatch(_DraftExercise exercise) {
@@ -383,6 +628,7 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
     setState(() {
       final exercise = _DraftExercise();
       _applyChoice(exercise, choice);
+      _hookExercise(exercise);
       workout.exercises.add(exercise);
       workout.collapsed = false;
     });
@@ -396,50 +642,38 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
     if (result == null || !mounted) return;
     setState(() {
       for (final lift in result.lifts) {
-        if (lift.isCardio) {
-          workout.exercises.add(
-            _DraftExercise(
-              lift: lift,
-              sets: '1',
-              reps: '30',
-              holdSeconds: 30,
-            ),
-          );
-        } else {
-          workout.exercises.add(_DraftExercise(lift: lift));
-        }
+        final exercise = lift.isCardio
+            ? _DraftExercise(
+                lift: lift,
+                sets: '1',
+                reps: '30',
+                holdSeconds: 30,
+              )
+            : _DraftExercise(lift: lift);
+        _hookExercise(exercise);
+        workout.exercises.add(exercise);
       }
       workout.collapsed = false;
     });
   }
 
   Future<void> _pasteInto(_DraftWorkout workout) async {
-    final pasted = await showLiftBigSheet<_PasteResult>(
+    final parsed = await _pasteUntilParsed(
       context,
-      builder: (context) => sheetAboveKeyboard(
-        context,
-        _PastePlanSheet(
-          journal: widget.journal,
-          title: 'Paste exercises',
-          detail:
-              'Paste this workout here, one lift on each line. If the notes are a mess, tap the "i" on the top right of this page, copy the prompt, and have any AI rewrite them. Then paste what it gives you into this box.',
-          hintText:
-              'Example (replace with yours)\nBench Press 3x8-12 @ 185\nRest 90s\nA1. Pull-Up 3x8\nA2. Dumbbell Curl 3x12 @ 30',
-          boxName: 'Paste exercises',
-          singleWorkout: true,
-        ),
-      ),
+      catalog: widget.catalog,
+      journal: widget.journal,
+      draftKey: SettingKeys.pasteExercisesDraft,
+      title: 'Paste exercises',
+      detail:
+          'Paste this workout here, one lift on each line. If the notes are a mess, tap the "i" on the top right of this page, copy the prompt, and have any AI rewrite them. Then paste what it gives you into this box.',
+      hintText:
+          'Example (replace with yours)\nBench Press 3x8-12 @ 185\nRest 90s\nA1. Pull-Up 3x8\nA2. Dumbbell Curl 3x12 @ 30',
+      boxName: 'Paste exercises',
+      singleWorkout: true,
     );
-    if (pasted == null || !mounted) return;
-    final parsed = parsePastedPlan(
-      pasted.text,
-      widget.catalog.lifts,
-      mode: PasteMode.singleWorkout,
-    );
-    if (parsed == null) {
-      showLiftBigNotice(context, 'No exercises were found in that text.');
-      return;
-    }
+    if (parsed == null || !mounted) return;
+    await widget.journal.clearLocalDraft(SettingKeys.pasteExercisesDraft);
+    if (!mounted) return;
     setState(() {
       final session = parsed.workouts.first;
       final defaultName = workout.name.text.trim().isEmpty ||
@@ -473,6 +707,7 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
             return label;
           });
         }
+        _hookExercise(draft);
         workout.exercises.add(draft);
       }
       workout.collapsed = false;
@@ -754,14 +989,20 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
       }
     }
     await widget.journal.saveTemplatesJson(payload);
+    await widget.journal.clearLocalDraft(SettingKeys.planBuilderDraft);
+    await widget.journal.clearLocalDraft(SettingKeys.pastePlanDraft);
     if (!mounted) return;
+    _discarded = true;
+    _allowPop = true;
     liftBigConfirmHaptic();
     Navigator.pop(context, true);
   }
 
   void _addWorkout() {
     setState(() {
-      _workouts.add(_DraftWorkout(name: 'Workout ${_workouts.length + 1}'));
+      final workout = _DraftWorkout(name: 'Workout ${_workouts.length + 1}');
+      _hookWorkout(workout);
+      _workouts.add(workout);
     });
   }
 
@@ -772,7 +1013,14 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
       0,
       (sum, workout) => sum + workout.exercises.length,
     );
-    return KeyboardDismiss(
+    if (_draftReady) _persistDraft();
+    return PopScope(
+      canPop: _allowPop || !_hasUnsavedWork,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _requestClose();
+      },
+      child: KeyboardDismiss(
       child: Column(
         children: [
           Padding(
@@ -789,7 +1037,7 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
                 ),
                 IconButton(
                   tooltip: 'Close',
-                  onPressed: () => Navigator.pop(context, false),
+                  onPressed: _requestClose,
                   icon: const Icon(Icons.close),
                 ),
               ],
@@ -860,6 +1108,7 @@ class _BuildPlanSheetState extends State<_BuildPlanSheet> {
           ),
         ],
       ),
+    ),
     );
   }
 
@@ -2071,6 +2320,7 @@ Future<PromptOptions> _loadPromptOptions(JournalRepository journal) async {
 class _PastePlanSheet extends StatefulWidget {
   const _PastePlanSheet({
     required this.journal,
+    required this.draftKey,
     this.title = 'Paste a plan',
     this.detail =
         'Paste your plan here. A day name, then one lift on each line, is plenty. If what you have is messy, tap the "i" on the top right of this page, copy the prompt, and let any AI tidy it before you paste it in.',
@@ -2078,14 +2328,19 @@ class _PastePlanSheet extends StatefulWidget {
         'Example (replace with yours)\nDay: Push\nBench Press 3x8-12 @ 185\nRest 90s\n\nDay: Pull\nBarbell Row 4x6 @ 135',
     this.boxName = 'Paste a plan',
     this.singleWorkout = false,
+    this.initialText,
+    this.initialMode,
   });
 
   final JournalRepository journal;
+  final String draftKey;
   final String title;
   final String detail;
   final String hintText;
   final String boxName;
   final bool singleWorkout;
+  final String? initialText;
+  final PasteMode? initialMode;
 
   @override
   State<_PastePlanSheet> createState() => _PastePlanSheetState();
@@ -2094,6 +2349,10 @@ class _PastePlanSheet extends StatefulWidget {
 class _PastePlanSheetState extends State<_PastePlanSheet> {
   final _text = TextEditingController();
   var _mode = PasteMode.auto;
+  var _discarded = false;
+  var _allowPop = false;
+  var _reading = false;
+  var _draftReady = false;
 
   @override
   void initState() {
@@ -2101,20 +2360,91 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
     _text.addListener(_onText);
     if (widget.singleWorkout) {
       _mode = PasteMode.singleWorkout;
+    }
+    if (widget.initialText != null) {
+      _text.text = widget.initialText!;
+      if (!widget.singleWorkout && widget.initialMode != null) {
+        _mode = widget.initialMode!;
+      }
+      _draftReady = true;
+      _persistDraft();
     } else {
+      _restoreDraft();
+    }
+    if (!widget.singleWorkout && widget.initialMode == null) {
       widget.journal.pastePromptOptionsJson().then((raw) async {
-        if (raw == null || !mounted) return;
+        if (raw == null || !mounted || _text.text.trim().isNotEmpty) return;
         final options = await _loadPromptOptions(widget.journal);
-        if (!mounted) return;
+        if (!mounted || _text.text.trim().isNotEmpty) return;
         setState(() => _mode = options.pasteMode);
       });
     }
   }
 
-  void _onText() => setState(() {});
+  void _onText() {
+    _persistDraft();
+    setState(() {});
+  }
+
+  Future<void> _restoreDraft() async {
+    try {
+      final draft = PasteDraft.decode(
+        await widget.journal.localDraftJson(widget.draftKey),
+      );
+      if (!mounted || draft == null || _text.text.trim().isNotEmpty) return;
+      _text.text = draft.text;
+      if (!widget.singleWorkout) _mode = draft.mode;
+      if (mounted) setState(() {});
+    } finally {
+      _draftReady = true;
+      if (mounted) _persistDraft();
+    }
+  }
+
+  void _persistDraft() {
+    if (!_draftReady || _discarded || _reading) return;
+    final draft = PasteDraft(text: _text.text, mode: _mode);
+    if (draft.isEmpty) {
+      widget.journal.clearLocalDraft(widget.draftKey);
+      return;
+    }
+    widget.journal.setLocalDraftJson(widget.draftKey, draft.encode());
+  }
+
+  bool get _hasUnsavedWork => _text.text.trim().isNotEmpty;
+
+  Future<void> _requestClose() async {
+    if (_hasUnsavedWork) {
+      final discard = await confirmDiscardPlanWork(
+        context,
+        title: 'Discard this paste?',
+        message: 'The pasted text will be cleared.',
+      );
+      if (!discard || !mounted) return;
+      _discarded = true;
+      await widget.journal.clearLocalDraft(widget.draftKey);
+    } else {
+      _discarded = true;
+    }
+    if (!mounted) return;
+    _allowPop = true;
+    Navigator.pop(context);
+  }
+
+  Future<void> _read() async {
+    _reading = true;
+    await widget.journal.setLocalDraftJson(
+      widget.draftKey,
+      PasteDraft(text: _text.text, mode: _mode).encode(),
+    );
+    if (!mounted) return;
+    _allowPop = true;
+    Navigator.pop(context, _PasteResult(_text.text.trim(), _mode));
+  }
 
   @override
   void dispose() {
+    if (!_discarded && !_reading) _persistDraft();
     _text.removeListener(_onText);
     _text.dispose();
     super.dispose();
@@ -2131,6 +2461,7 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
     );
     if (options == null || !mounted || widget.singleWorkout) return;
     setState(() => _mode = options.pasteMode);
+    _persistDraft();
   }
 
   @override
@@ -2148,7 +2479,13 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
         width: hasText ? 1.5 : 1,
       ),
     );
-    return KeyboardDismiss(
+    return PopScope(
+      canPop: _allowPop || !_hasUnsavedWork,
+      onPopInvokedWithResult: (didPop, result) {
+        if (didPop) return;
+        _requestClose();
+      },
+      child: KeyboardDismiss(
       fill: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
@@ -2188,6 +2525,11 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
                               onPressed: () => _showFormat(context),
                               icon: const Icon(Icons.info_outline),
                             ),
+                            IconButton(
+                              tooltip: 'Close',
+                              onPressed: _requestClose,
+                              icon: const Icon(Icons.close),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 4),
@@ -2221,8 +2563,10 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
                               ),
                             ],
                             selected: {_mode},
-                            onSelectionChanged: (value) =>
-                                setState(() => _mode = value.first),
+                            onSelectionChanged: (value) {
+                              setState(() => _mode = value.first);
+                              _persistDraft();
+                            },
                           ),
                         ],
                         const SizedBox(height: 12),
@@ -2313,12 +2657,7 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
                 ),
                 const SizedBox(height: 6),
                 FilledButton(
-                  onPressed: hasText
-                      ? () => Navigator.pop(
-                          context,
-                          _PasteResult(_text.text.trim(), _mode),
-                        )
-                      : null,
+                  onPressed: hasText ? _read : null,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(48),
                   ),
@@ -2331,6 +2670,7 @@ class _PastePlanSheetState extends State<_PastePlanSheet> {
           },
         ),
       ),
+    ),
     );
   }
 }
