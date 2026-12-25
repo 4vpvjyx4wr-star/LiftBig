@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -12,6 +13,7 @@ import 'package:liftbig/sync/day_merge.dart';
 import 'package:liftbig/sync/day_remote.dart';
 import 'package:liftbig/sync/firestore_limits.dart';
 import 'package:liftbig/sync/journal_sync.dart';
+import 'package:liftbig/sync/network_status.dart';
 import 'package:liftbig/sync/sync_controller.dart';
 import 'package:liftbig/utils/weight_units.dart';
 
@@ -663,6 +665,8 @@ void main() {
       firebaseReady: true,
       autoSyncDelay: const Duration(milliseconds: 40),
       remoteForUid: (_) => remote,
+      checkOnline: () async => true,
+      networkChanges: const Stream<bool>.empty(),
     );
     addTearDown(sync.dispose);
     sync.debugSignIn('user-1');
@@ -691,6 +695,105 @@ void main() {
     await _waitFor(() => remote.days.containsKey('2026-10-09'));
     expect(remote.days.containsKey('2026-10-09'), isTrue);
     expect(remote.fetches, 3);
+  });
+
+  test('offline logging stays on the phone and sync retries when the network returns', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final journal = JournalRepository(AppDatabase(NativeDatabase.memory()));
+    addTearDown(journal.db.close);
+    await journal.replaceDay(
+      sampleDay(dateKey: '2026-10-08', updatedAt: '2026-10-08T12:00:00.000Z'),
+    );
+    final remote = _CountingRemote();
+    var online = true;
+    final network = StreamController<bool>.broadcast();
+    addTearDown(network.close);
+    final sync = SyncController(
+      journal: journal,
+      firebaseReady: true,
+      autoSyncDelay: const Duration(milliseconds: 40),
+      remoteForUid: (_) => remote,
+      checkOnline: () async => online,
+      networkChanges: network.stream,
+    );
+    addTearDown(sync.dispose);
+    sync.debugSignIn('user-1');
+    await sync.load();
+    network.add(true);
+    await sync.setEnabled(true);
+    expect(remote.fetches, 1);
+    expect(remote.days.containsKey('2026-10-08'), isTrue);
+
+    online = false;
+    network.add(false);
+    await _waitFor(() => sync.status == kOfflineSyncStatus);
+    expect(sync.status, kOfflineSyncStatus);
+    expect(sync.status, isNot(contains('Exception')));
+
+    await journal.replaceDay(
+      sampleDay(
+        dateKey: '2026-10-09',
+        updatedAt: '2026-10-09T12:00:00.000Z',
+        weight: '225',
+      ),
+    );
+    final logged = await journal.getDay('2026-10-09');
+    expect(logged, isNotNull);
+    expect(logged!.exercises.single.sets.single.weight, '225');
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    expect(remote.days.containsKey('2026-10-09'), isFalse);
+    expect(
+      (await journal.getDay('2026-10-09'))!.exercises.single.sets.single.weight,
+      '225',
+    );
+    expect(sync.status, kOfflineSyncStatus);
+
+    sync.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(remote.days.containsKey('2026-10-09'), isFalse);
+    expect(sync.status, kOfflineSyncStatus);
+
+    online = true;
+    network.add(true);
+    await _waitFor(() => remote.days.containsKey('2026-10-09') && !sync.busy);
+    expect(remote.days.containsKey('2026-10-09'), isTrue);
+    expect(
+      remote.days['2026-10-09']!.exercises.single.sets.single.weight,
+      '225',
+    );
+    expect(sync.status, contains('Synced.'));
+  });
+
+  test('a failed sync leaves the on-phone journal unchanged and shows a short status', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final journal = JournalRepository(AppDatabase(NativeDatabase.memory()));
+    addTearDown(journal.db.close);
+    await journal.replaceDay(
+      sampleDay(
+        dateKey: '2026-10-10',
+        updatedAt: '2026-10-10T12:00:00.000Z',
+        weight: '275',
+      ),
+    );
+    final remote = _FailingRemote();
+    final sync = SyncController(
+      journal: journal,
+      firebaseReady: true,
+      remoteForUid: (_) => remote,
+      checkOnline: () async => true,
+      networkChanges: const Stream<bool>.empty(),
+    );
+    addTearDown(sync.dispose);
+    sync.debugSignIn('user-1');
+    await sync.load();
+    await sync.setEnabled(true);
+
+    expect(sync.status, kOfflineSyncStatus);
+    expect(sync.status, isNot(contains('SocketException')));
+    expect(sync.status, isNot(contains('Failed host lookup')));
+    final kept = await journal.getDay('2026-10-10');
+    expect(kept, isNotNull);
+    expect(kept!.exercises.single.sets.single.weight, '275');
   });
 }
 
@@ -826,5 +929,12 @@ class _CountingRemote extends MemoryRemote {
   Future<Map<String, JournalDay>> fetchDays() async {
     fetches += 1;
     return super.fetchDays();
+  }
+}
+
+class _FailingRemote extends MemoryRemote {
+  @override
+  Future<Map<String, JournalDay>> fetchDays() async {
+    throw Exception('SocketException: Failed host lookup');
   }
 }

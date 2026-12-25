@@ -70,6 +70,6 @@ Rules allow a signed-in user to read and write only `users/{uid}/days/{dateKey}`
 
 Each day document has `updatedAt`. A delete is the same document with `deleted: true`. The newer stamp wins between the day and that tombstone. If the stamps are equal, the phone keeps its copy. Settings changes stamp `settings_updated_at` and upload units, body weight, height, theme, custom plans, favorites, the reminder, and the logging switches. The sync switch, the in-progress rest timer, Health write ids, and the Pro tester flag stay on the phone.
 
-With sync on and a signed-in user, the journal syncs on launch, when the app resumes, about two seconds after a local write, and from **Sync Now**. Account deletion removes that user's cloud documents and the sign-in. The journal on the phone stays.
+With sync on and a signed-in user, the journal syncs on launch, when the app resumes, about two seconds after a local write, when the network comes back, and from **Sync Now**. Logging stays on the phone with no service. A failed sync leaves that journal unchanged and shows a short status. Account deletion removes that user's cloud documents and the sign-in. The journal on the phone stays.
 
 Until step 5, the app never calls Firebase.
